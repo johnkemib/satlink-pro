@@ -1,0 +1,10 @@
+{
+  "name": "SatLink Pro",
+  "short_name": "SatLink Pro",
+  "description": "G-MScreen & Satellite Finder mobile application",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#060c18",
+  "theme_color": "#0ea5e9",
+  "orientation": "portrait"
+}

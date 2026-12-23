@@ -1,0 +1,2530 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SatLink Pro — Smart Satellite TV & Dish Alignment</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              400: '#38bdf8',
+              500: '#0ea5e9',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              900: '#0c192c',
+              950: '#060c18'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-2: #e9eff7;
+      --border: #d4dfee;
+      --text: #0f172a;
+      --muted: #55657d;
+    }
+    html.dark {
+      --bg: #060c18;
+      --surface: #0d1628;
+      --surface-2: #132038;
+      --border: #1f3354;
+      --text: #f1f5f9;
+      --muted: #8ea3c2;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+    }
+    .surface-2 {
+      background-color: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .muted { color: var(--muted); }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .glow-blue { box-shadow: 0 0 24px rgba(14, 165, 233, 0.16); }
+    .glow-green { box-shadow: 0 0 20px rgba(16, 185, 129, 0.25); }
+    .nav-btn.active {
+      color: #38bdf8;
+      background: rgba(14, 165, 233, 0.12);
+    }
+    .remote-btn {
+      transition: transform 0.08s ease, background-color 0.12s ease;
+    }
+    .remote-btn:active {
+      transform: scale(0.93);
+    }
+    .scrollbar-none::-webkit-scrollbar { display: none; }
+    .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.7; }
+      70% { transform: scale(1.25); opacity: 0; }
+      100% { transform: scale(1.25); opacity: 0; }
+    }
+    .pulse-ring { animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite; }
+    @keyframes scan-sweep {
+      0% { transform: translateY(-100%); }
+      100% { transform: translateY(300%); }
+    }
+    .ar-sweep {
+      animation: scan-sweep 3.2s linear infinite;
+    }
+    /* Responsive custom range slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: #1f3354;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #ffffff;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-40 border-b" style="background-color: var(--surface); border-color: var(--border);">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button id="homeLogoBtn" class="flex items-center gap-2 text-left focus:outline-none">
+          <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-cyan-400 flex items-center justify-center text-white shrink-0">
+            <i data-lucide="satellite-dish" class="w-4 h-4"></i>
+          </div>
+          <div class="leading-tight hidden xs:block sm:block">
+            <div class="font-bold text-sm tracking-tight flex items-center gap-1.5">
+              <span>SatLink Pro</span>
+              <span id="installerBadge" class="hidden text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30">PRO</span>
+            </div>
+            <div class="text-[10px] muted" data-i18n="appSubtitle">G-MScreen & Satellite Finder</div>
+          </div>
+        </button>
+      </div>
+
+      <!-- Center live status pills -->
+      <div class="hidden md:flex items-center gap-2 text-xs">
+        <button id="hdrSatPill" class="px-2.5 py-1 rounded-full surface-2 flex items-center gap-1.5 hover:border-sky-400/60 transition">
+          <i data-lucide="orbit" class="w-3.5 h-3.5 text-sky-400"></i>
+          <span id="hdrSatLabel" class="font-medium">Eutelsat 7B/7C (7.0°E)</span>
+        </button>
+        <button id="hdrLocPill" class="px-2.5 py-1 rounded-full surface-2 flex items-center gap-1.5 hover:border-sky-400/60 transition">
+          <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span id="hdrLocLabel" class="tabular">Kisumu, KE</span>
+        </button>
+        <button id="hdrRxPill" class="px-2.5 py-1 rounded-full surface-2 flex items-center gap-1.5 hover:border-sky-400/60 transition">
+          <span id="hdrRxDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="hdrRxLabel">Receiver: Demo</span>
+        </button>
+      </div>
+
+      <!-- Right quick actions -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="langToggleBtn" class="px-2 py-1 rounded-lg surface-2 text-[11px] font-semibold hover:border-sky-400/60 transition" title="Switch Language">EN</button>
+        <button id="themeToggleBtn" class="p-1.5 rounded-lg surface-2 hover:border-sky-400/60 transition" title="Toggle Dark/Light Theme">
+          <i data-lucide="sun" id="themeIcon" class="w-4 h-4"></i>
+        </button>
+        <button id="menuDrawerBtn" class="p-1.5 rounded-lg surface-2 lg:hidden hover:border-sky-400/60 transition" title="All Modules">
+          <i data-lucide="grid" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Desktop Shell -->
+  <div class="flex-1 max-w-7xl w-full mx-auto flex">
+    <!-- Left Sidebar (Desktop) -->
+    <aside class="hidden lg:flex flex-col w-56 shrink-0 border-r p-3 gap-1 sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto" style="background-color: var(--surface); border-color: var(--border);">
+      <div class="text-[10px] font-semibold uppercase tracking-wider muted px-3 py-1" data-i18n="navCore">Core Modules</div>
+      <button data-nav="dashboard" class="nav-btn active flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-left"><i data-lucide="layout-dashboard" class="w-4 h-4"></i><span data-i18n="navDashboard">Dashboard</span></button>
+      <button data-nav="finder" class="nav-btn flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-left"><i data-lucide="compass" class="w-4 h-4"></i><span data-i18n="navFinder">Satellite Finder</span></button>
+      <button data-nav="align" class="nav-btn flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-left"><i data-lucide="crosshair" class="w-4 h-4"></i><span data-i18n="navAlign">Dish Alignment</span></button>
+      <button data-nav="ar" class="nav-btn flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-left"><i data-lucide="camera" class="w-4 h-4"></i><span data-i18n="navAR">AR Sky View</span></button>
+      <div class="text-[10px] font-semibold uppercase tracking-wider muted px-3 pt-3 pb-1" data-i18n="navReceiver">Receiver & RF</div>
+      <button data-nav="receivers" class="nav-btn flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-left"><i data-lucide="router" class="w-4 h-4"></i><span data-i18n="navReceivers">Receivers</span></button>
+      <button data-nav="signal" class="nav-btn flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-left"><i data-lucide="activity" class="w-4 h-4"></i><span data-i18n="navSignal">Signal Monitor</span></button>
+      <button data-nav="remote" class="nav-btn flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-left"><i data-lucide="gamepad-2" class="w-4 h-4"></i><span data-i18n="navRemote">Remote Control</span></button>
+      <button data-nav="scanner" class="nav-btn flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-left"><i data-lucide="radar" class="w-4 h-4"></i><span data-i18n="navScanner">Freq Scanner</span></button>
+      <div class="text-[10px] font-semibold uppercase tracking-wider muted px-3 pt-3 pb-1" data-i18n="navData">Database & Field</div>
+      <button data-nav="database" class="nav-btn flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-left"><i data-lucide="database" class="w-4 h-4"></i><span data-i18n="navDatabase">Sat & TP Database</span></button>
+      <button data-nav="channels" class="nav-btn flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-left"><i data-lucide="tv" class="w-4 h-4"></i><span data-i18n="navChannels">Channel Info</span></button>
+      <button data-nav="tools" class="nav-btn flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-left"><i data-lucide="wrench" class="w-4 h-4"></i><span data-i18n="navTools">Install Tools</span></button>
+      <button data-nav="settings" class="nav-btn flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-left"><i data-lucide="settings" class="w-4 h-4"></i><span data-i18n="navSettings">Settings</span></button>
+
+      <div class="mt-auto pt-4 border-t" style="border-color: var(--border);">
+        <div class="p-2.5 rounded-xl surface-2 text-[11px] space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="muted">Offline DB</span>
+            <span class="text-emerald-400 font-semibold">12 Sats</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="muted">Transponders</span>
+            <span id="sidebarTpCount" class="font-mono font-semibold">--</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Dynamic View Container -->
+    <main id="mainContent" class="flex-1 min-w-0 p-3 sm:p-5 pb-24 lg:pb-8">
+      <!-- Views are rendered dynamically via JS -->
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t px-1 py-1.5 flex items-center justify-around" style="background-color: var(--surface); border-color: var(--border);">
+    <button data-nav="dashboard" class="nav-btn active flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-medium">
+      <i data-lucide="layout-dashboard" class="w-4 h-4"></i><span data-i18n="mobHome">Home</span>
+    </button>
+    <button data-nav="finder" class="nav-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-medium">
+      <i data-lucide="compass" class="w-4 h-4"></i><span data-i18n="mobFinder">Finder</span>
+    </button>
+    <button data-nav="align" class="nav-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-medium">
+      <i data-lucide="crosshair" class="w-4 h-4"></i><span data-i18n="mobAlign">Align</span>
+    </button>
+    <button data-nav="receivers" class="nav-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-medium">
+      <i data-lucide="router" class="w-4 h-4"></i><span data-i18n="mobRx">Receiver</span>
+    </button>
+    <button data-nav="remote" class="nav-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-medium">
+      <i data-lucide="gamepad-2" class="w-4 h-4"></i><span data-i18n="mobRemote">Remote</span>
+    </button>
+  </nav>
+
+  <!-- Mobile All-Modules Drawer -->
+  <div id="mobileDrawer" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+    <div class="card w-full max-w-md p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base" data-i18n="allModules">All SatLink Pro Modules</h3>
+        <button id="closeDrawerBtn" class="p-1.5 rounded-lg surface-2"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="drawerGrid" class="grid grid-cols-3 gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Reusable In-Page Modal -->
+  <div id="appModal" class="hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="card w-full max-w-lg max-h-[88vh] overflow-y-auto p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="modalTitle" class="font-bold text-base">Modal</h3>
+        <button id="closeModalBtn" class="p-1.5 rounded-lg surface-2"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed top-16 right-3 z-50 flex flex-col gap-2 pointer-events-none max-w-xs w-full"></div>
+
+  <script>
+    // =========================================================================
+    // 1. I18N DICTIONARY (English & Swahili)
+    // =========================================================================
+    const I18N = {
+      en: {
+        appSubtitle: 'G-MScreen & Satellite Finder',
+        navCore: 'Core Modules',
+        navReceiver: 'Receiver & RF',
+        navData: 'Database & Field',
+        navDashboard: 'Dashboard',
+        navFinder: 'Satellite Finder',
+        navAlign: 'Dish Alignment',
+        navAR: 'AR Sky View',
+        navReceivers: 'Receivers',
+        navSignal: 'Signal Monitor',
+        navRemote: 'Remote Control',
+        navScanner: 'Freq Scanner',
+        navDatabase: 'Sat & TP Database',
+        navChannels: 'Channel Info',
+        navTools: 'Install Tools',
+        navSettings: 'Settings',
+        mobHome: 'Home',
+        mobFinder: 'Finder',
+        mobAlign: 'Align',
+        mobRx: 'Receiver',
+        mobRemote: 'Remote',
+        allModules: 'All SatLink Pro Modules',
+        dashWelcome: 'Field Installation Console',
+        dashSub: 'Connect to receivers, calculate exact pointing angles, and verify satellite transponders.',
+        targetSat: 'Target Satellite',
+        azLabel: 'Azimuth (True)',
+        elLabel: 'Elevation',
+        skewLabel: 'LNB Skew',
+        distLabel: 'Slant Range',
+        audioOn: 'Audio Lock Tone: ON',
+        audioOff: 'Enable Audio Guidance',
+        useGps: 'Use Device GPS',
+        sensorNotice: 'Phone sensors provide approximate dish alignment only. Final peaking requires actual RF signal measurements from a compatible receiver or satellite meter.',
+        rfDisclaimer: 'RF signal measurements come from a compatible connected receiver or external satellite meter. Smartphones cannot measure satellite RF signals directly.'
+      },
+      sw: {
+        appSubtitle: 'G-MScreen na Kitafuta Setilaiti',
+        navCore: 'Moduli Kuu',
+        navReceiver: 'Kisambazi na RF',
+        navData: 'Hifadhidata na Zana',
+        navDashboard: 'Dashibodi',
+        navFinder: 'Kitafuta Setilaiti',
+        navAlign: 'Upangaji wa Dishi',
+        navAR: 'Mwonekano wa AR',
+        navReceivers: 'Visambazi (Receivers)',
+        navSignal: 'Ufuatiliaji wa Ishara',
+        navRemote: 'Rimoti',
+        navScanner: 'Utafutaji wa Masafa',
+        navDatabase: 'Setilaiti na TP',
+        navChannels: 'Taarifa za Chaneli',
+        navTools: 'Zana za Ufungaji',
+        navSettings: 'Mipangilio',
+        mobHome: 'Nyumbani',
+        mobFinder: 'Tafuta',
+        mobAlign: 'Panga',
+        mobRx: 'Kisambazi',
+        mobRemote: 'Rimoti',
+        allModules: 'Moduli Zote za SatLink Pro',
+        dashWelcome: 'Kituo cha Ufungaji wa Dishi',
+        dashSub: 'Unganisha na visambazi, kokotoa pembe sahihi za setilaiti, na thibitisha transponders.',
+        targetSat: 'Setilaiti Lengwa',
+        azLabel: 'Azimuth (Halisi)',
+        elLabel: 'Mwinuko (Elevation)',
+        skewLabel: 'Pembe ya LNB',
+        distLabel: 'Umbali wa Setilaiti',
+        audioOn: 'Sauti ya Mwongozo: IMEWASHWA',
+        audioOff: 'Washa Sauti ya Mwongozo',
+        useGps: 'Tumia GPS ya Simu',
+        sensorNotice: 'Sensa za simu hutoa mwongozo wa makadirio pekee. Marekebisho ya mwisho yanahitaji kipimo halisi cha ishara kutoka kwa kisambazi au mita ya setilaiti.',
+        rfDisclaimer: 'Vipimo vya ishara ya RF vinatoka kwenye kisambazi kilichounganishwa au mita ya nje ya setilaiti. Simu haiwezi kupima ishara ya RF moja kwa moja.'
+      }
+    };
+
+    // =========================================================================
+    // 2. GROUNDED SATELLITE & TRANSPONDER DATABASE
+    // =========================================================================
+    const DEFAULT_SATELLITES = [
+      { id: 'eut7', name: 'Eutelsat 7B/7C', lon: 7.0, operator: 'Eutelsat Communications', bands: ['Ku', 'Ka'], coverage: 'Europe, Middle East, Sub-Saharan Africa', beams: 'Africa, Europe B, Steerable', countries: 'Kenya, Tanzania, Nigeria, Turkey, Ghana', dishCm: 90 },
+      { id: 'eut16', name: 'Eutelsat 16A', lon: 16.0, operator: 'Eutelsat Communications', bands: ['Ku', 'Ka'], coverage: 'Central/Eastern Europe, Sub-Saharan Africa, Indian Ocean', beams: 'SE Africa, Europe A/B, Indian Ocean', countries: 'Ghana, Kenya, Croatia, Albania, Madagascar', dishCm: 90 },
+      { id: 'hotbird13', name: 'Hotbird 13F/13G', lon: 13.0, operator: 'Eutelsat Communications', bands: ['Ku'], coverage: 'Europe, North Africa, Middle East', beams: 'Widebeam Europe/MENA', countries: 'Italy, Poland, Morocco, Germany, France', dishCm: 120 },
+      { id: 'astra19', name: 'Astra 19.2E (1N/1M/1L/1KR)', lon: 19.2, operator: 'SES S.A.', bands: ['Ku'], coverage: 'Europe', beams: 'Pan-European Ku', countries: 'Germany, France, Spain, Austria', dishCm: 180 },
+      { id: 'is20', name: 'Intelsat 20', lon: 68.5, operator: 'Intelsat', bands: ['C', 'Ku'], coverage: 'Asia, Sub-Saharan Africa, Europe, Middle East', beams: 'Africa/Europe Ku, Global C', countries: 'Kenya, South Africa, Nigeria, India', dishCm: 90 },
+      { id: 'ses5', name: 'SES 5', lon: 5.0, operator: 'SES S.A.', bands: ['C', 'Ku'], coverage: 'Sub-Saharan Africa, Europe', beams: 'Sub-Saharan Africa Ku, Nordic Ku, Global C', countries: 'Ghana, Nigeria, Kenya, Sweden', dishCm: 90 },
+      { id: 'amos3', name: 'Amos 3', lon: -4.0, operator: 'Spacecom', bands: ['Ku', 'Ka'], coverage: 'Europe, Middle East', beams: 'Europe, Middle East', countries: 'Ukraine, Hungary, Israel', dishCm: 180 },
+      { id: 'yahsat52', name: 'Al Yah 1 (Yahsat 1A)', lon: 52.5, operator: 'Yahsat', bands: ['Ku', 'Ka'], coverage: 'Middle East, Africa, South Asia', beams: 'MENA, East Europe, South Asia', countries: 'UAE, Iran, East Africa, Pakistan', dishCm: 90 },
+      { id: 'badr26', name: 'Arabsat Badr 8', lon: 26.0, operator: 'Arabsat', bands: ['Ku', 'Ka'], coverage: 'MENA, Sub-Saharan Africa', beams: 'MENA, Africa, Europe', countries: 'Saudi Arabia, Egypt, Sudan, Kenya', dishCm: 120 },
+      { id: 'nilesat7w', name: 'Nilesat 201 / 301', lon: -7.0, operator: 'Nilesat', bands: ['Ku', 'Ka'], coverage: 'MENA, Nile Basin, Southern Africa', beams: 'MENA, Nile Basin, SPOA', countries: 'Egypt, Sudan, Saudi Arabia, Morocco', dishCm: 120 },
+      { id: 'eut36', name: 'Eutelsat 36B', lon: 36.0, operator: 'Eutelsat Communications', bands: ['Ku'], coverage: 'Sub-Saharan Africa, Eurasia', beams: 'Sub-Saharan Africa, Eurasia', countries: 'Kenya, South Africa, Nigeria, Uganda', dishCm: 60 },
+      { id: 'astra28', name: 'Astra 2E/2F/2G', lon: 28.2, operator: 'SES S.A.', bands: ['Ku'], coverage: 'UK, Europe, West Africa', beams: 'UK Spot, Europe, West Africa', countries: 'United Kingdom, Ireland, Ghana', dishCm: 180 }
+    ];
+
+    const DEFAULT_TRANSPONDERS = [
+      { id: 'tp1', satId: 'eut7', freq: 10721, pol: 'H', sr: 22000, fec: '3/4', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'International FTA & News', channels: 'International News, FTA Variety', fav: true },
+      { id: 'tp2', satId: 'eut7', freq: 11304, pol: 'V', sr: 29700, fec: '2/3', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'Educational & Faith', channels: 'Educational Feed, Faith TV', fav: false },
+      { id: 'tp3', satId: 'eut7', freq: 11785, pol: 'H', sr: 30000, fec: '3/4', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'Sub-Saharan Africa Mux', channels: 'Regional Public TV, Azam Package Info', fav: false },
+      { id: 'tp4', satId: 'eut16', freq: 11595, pol: 'V', sr: 30000, fec: '3/5', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'West/Sub-Saharan Africa', channels: 'Max TV, Regional FTA', fav: true },
+      { id: 'tp5', satId: 'eut16', freq: 10804, pol: 'H', sr: 30000, fec: '2/3', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'MPEG-4 Broadcast Mux', channels: 'RDV, African Entertainment', fav: false },
+      { id: 'tp6', satId: 'eut16', freq: 12562, pol: 'H', sr: 30000, fec: '5/6', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'Sub-Saharan Africa FTA', channels: 'RDV, Pan-African Radio/TV', fav: false },
+      { id: 'tp7', satId: 'hotbird13', freq: 10719, pol: 'V', sr: 27500, fec: '5/6', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'Canal+ Polska (Wide)', channels: 'TVP Info HD', fav: false },
+      { id: 'tp8', satId: 'hotbird13', freq: 10727, pol: 'H', sr: 30000, fec: '3/4', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'UHD & HD Widebeam', channels: 'Travelxp 4K Europe, Museum TV 4K, Daystar TV', fav: false },
+      { id: 'tp9', satId: 'hotbird13', freq: 10758, pol: 'V', sr: 27500, fec: '3/4', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'Polsat Box Widebeam', channels: 'Stars TV, 4 Fun TV, 4 Fun Kids', fav: false },
+      { id: 'tp10', satId: 'hotbird13', freq: 10873, pol: 'V', sr: 27500, fec: '3/4', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'SNRT Widebeam FTA', channels: 'Al Aoula Inter HD, 2M TV HD, Arryadia HD', fav: false },
+      { id: 'tp11', satId: 'hotbird13', freq: 11258, pol: 'H', sr: 27500, fec: '3/4', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'European Ku Mux', channels: 'HD Broadcast Package', fav: false },
+      { id: 'tp12', satId: 'astra19', freq: 11494, pol: 'H', sr: 22000, fec: '2/3', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'ARD HD West Beam FTA', channels: 'Das Erste HD', fav: false },
+      { id: 'tp13', satId: 'is20', freq: 4130, pol: 'V', sr: 10369, fec: '3/4', mod: 'QPSK', std: 'DVB-S', band: 'C', info: 'C-Band MPEG-4 SD', channels: 'International C-Band Feed', fav: false },
+      { id: 'tp14', satId: 'is20', freq: 4090, pol: 'H', sr: 14368, fec: '3/4', mod: '8PSK', std: 'DVB-S2', band: 'C', info: 'C-Band HD Package', channels: 'Global Entertainment C-Band', fav: false },
+      { id: 'tp15', satId: 'is20', freq: 3790, pol: 'H', sr: 7200, fec: '3/4', mod: 'QPSK', std: 'DVB-S2', band: 'C', info: 'C-Band MPEG-4', channels: 'Regional Contribution Feed', fav: false },
+      { id: 'tp16', satId: 'is20', freq: 12562, pol: 'V', sr: 27500, fec: '3/4', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'Ku-Band Africa/Asia', channels: 'Zee, Sony, Star TV (Mixed/Enc)', fav: true },
+      { id: 'tp17', satId: 'ses5', freq: 12525, pol: 'V', sr: 30000, fec: '3/4', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'Multi TV Africa FTA', channels: 'Joy Prime, Adom TV, UTV, Cine Afrik', fav: true },
+      { id: 'tp18', satId: 'ses5', freq: 11900, pol: 'H', sr: 27500, fec: '3/4', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'West/Sub-Saharan FTA', channels: 'GHOne TV, Metro TV', fav: false },
+      { id: 'tp19', satId: 'ses5', freq: 12606, pol: 'H', sr: 30000, fec: '3/4', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'Sports & Movies', channels: 'Sports & Movie Mux', fav: false },
+      { id: 'tp20', satId: 'ses5', freq: 12645, pol: 'V', sr: 30000, fec: '3/4', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'Regional & Gospel FTA', channels: 'Gospel & Regional FTA Channels', fav: false },
+      { id: 'tp21', satId: 'amos3', freq: 10722, pol: 'V', sr: 27500, fec: '5/6', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'Spacecom Europe Mux', channels: '1+1 International, Travel Channel', fav: false },
+      { id: 'tp22', satId: 'amos3', freq: 11389, pol: 'H', sr: 27500, fec: '3/4', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'Amos 3 Ku Transponder', channels: 'Regional Broadcast Feed', fav: false },
+      { id: 'tp23', satId: 'yahsat52', freq: 12111, pol: 'V', sr: 27500, fec: '3/4', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'Al Yah 1 Ku East/MENA', channels: 'Yahsat Broadcast Mux', fav: false },
+      { id: 'tp24', satId: 'yahsat52', freq: 12015, pol: 'H', sr: 27500, fec: '3/4', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'Yahsat 1A FTA', channels: 'MENA & Entertainment FTA', fav: false },
+      { id: 'tp25', satId: 'badr26', freq: 12149, pol: 'H', sr: 27500, fec: '3/4', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'Arabsat MENA Ku', channels: 'Middle East News & Sports', fav: false },
+      { id: 'tp26', satId: 'badr26', freq: 12073, pol: 'H', sr: 27500, fec: '3/4', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'Arabic Music & Variety', channels: 'FTA Arabic Music & Culture', fav: false },
+      { id: 'tp27', satId: 'nilesat7w', freq: 11766, pol: 'H', sr: 27500, fec: '5/6', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'Nilesat Reference TP', channels: 'BBC News, Al Oula, Al Kahera Wal Nas', fav: true },
+      { id: 'tp28', satId: 'nilesat7w', freq: 11842, pol: 'H', sr: 27500, fec: '5/6', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'Nile Thematic Network', channels: 'Nile News, Nile Drama, Nile Sport, Nile Cinema', fav: false },
+      { id: 'tp29', satId: 'nilesat7w', freq: 11919, pol: 'H', sr: 27500, fec: '3/4', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'Sports HD', channels: 'Alkass 1-4 HD', fav: false },
+      { id: 'tp30', satId: 'nilesat7w', freq: 12015, pol: 'V', sr: 27500, fec: '5/6', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'MBC & International HD', channels: 'MBC Masr, CGTN HD, CGTN-Arabic HD', fav: false },
+      { id: 'tp31', satId: 'nilesat7w', freq: 12054, pol: 'V', sr: 27500, fec: '5/6', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'Nile TV International', channels: 'Nile TV, Al Masryia HD, Panorama Drama', fav: false },
+      { id: 'tp32', satId: 'nilesat7w', freq: 12130, pol: 'V', sr: 27500, fec: '5/6', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'Oman TV Package', channels: 'Oman TV General, Oman Sport HD', fav: false },
+      { id: 'tp33', satId: 'nilesat7w', freq: 12226, pol: 'H', sr: 27500, fec: '5/6', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'Rotana Media Package', channels: 'Rotana Cinema, Rotana Drama, LBC SAT', fav: false },
+      { id: 'tp34', satId: 'eut36', freq: 12245, pol: 'H', sr: 27500, fec: '3/4', mod: '8PSK', std: 'DVB-S2', band: 'Ku', info: 'Sub-Saharan Pay-TV', channels: 'Encrypted DTH Bouquet', fav: false },
+      { id: 'tp35', satId: 'astra28', freq: 10714, pol: 'H', sr: 22000, fec: '5/6', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'UK Spot Beam FTA', channels: 'BBC One, ITV, Channel 4', fav: false },
+      { id: 'tp36', satId: 'astra28', freq: 10773, pol: 'H', sr: 22000, fec: '5/6', mod: 'QPSK', std: 'DVB-S', band: 'Ku', info: 'UK News & Entertainment', channels: 'BBC News, BBC Parliament, Film4', fav: false }
+    ];
+
+    const PRESET_LOCATIONS = [
+      { name: 'Kanyakwar, Kisumu, KE', lat: -0.0917, lon: 34.7680 },
+      { name: 'Nairobi, KE', lat: -1.2921, lon: 36.8219 },
+      { name: 'Mombasa, KE', lat: -4.0435, lon: 39.6682 },
+      { name: 'Dar es Salaam, TZ', lat: -6.7924, lon: 39.2083 },
+      { name: 'Kampala, UG', lat: 0.3476, lon: 32.5825 },
+      { name: 'Accra, GH', lat: 5.6037, lon: -0.1870 },
+      { name: 'Lagos, NG', lat: 6.5244, lon: 3.3792 },
+      { name: 'Cairo, EG', lat: 30.0444, lon: 31.2357 },
+      { name: 'London, UK', lat: 51.5074, lon: -0.1278 }
+    ];
+
+    // =========================================================================
+    // 3. MODULAR RECEIVER ADAPTER ARCHITECTURE (G-MScreen style)
+    // =========================================================================
+    class ReceiverAdapterRegistry {
+      constructor() {
+        this.adapters = [
+          {
+            id: 'gmscreen_gx',
+            name: 'G-MScreen / GX6605S',
+            protocol: 'TCP/JSON Port 20000 + HTTP API',
+            capabilities: ['Channel Switch', 'Remote Key', 'Signal Poll', 'EPG', 'Screen Preview'],
+            sampleBrands: ['QSat', 'Strong SRT', 'Senator', 'Tiger', 'StarSat']
+          },
+          {
+            id: 'enigma2_openwebif',
+            name: 'Enigma2 OpenWebif',
+            protocol: 'REST HTTP/HTTPS (/api/statusinfo)',
+            capabilities: ['Channel Switch', 'Remote Key', 'SNR/BER', 'Screenshot', 'RTSP Stream'],
+            sampleBrands: ['Vu+', 'Dreambox', 'Octagon SF8008', 'Zgemmа']
+          },
+          {
+            id: 'sunplus_rest',
+            name: 'Sunplus / Ali Mobile API',
+            protocol: 'REST + WebSocket Telemetry',
+            capabilities: ['Channel Switch', 'Remote Key', 'Signal Poll', 'TP Sync'],
+            sampleBrands: ['Mediabox', 'Eurostar', 'Icone', 'Freesat']
+          },
+          {
+            id: 'demo_sim',
+            name: 'Interactive Field Simulator',
+            protocol: 'Local In-Memory Bridge',
+            capabilities: ['Full Demo Control', 'Signal Waveform', 'Screenshot Mock', 'Remote OSD'],
+            sampleBrands: ['SatLink Pro Virtual Tuner']
+          }
+        ];
+      }
+      list() { return this.adapters; }
+      get(id) { return this.adapters.find(a => a.id === id) || this.adapters[3]; }
+    }
+    const rxRegistry = new ReceiverAdapterRegistry();
+
+    const INITIAL_CHANNELS = [
+      { num: 1, name: 'BBC News HD', satId: 'nilesat7w', tpId: 'tp27', enc: 'FTA', res: '1080i', vpid: '0x0201', apid: '0x0202', fav: true, program: 'World News Today' },
+      { num: 2, name: 'Joy Prime', satId: 'ses5', tpId: 'tp17', enc: 'FTA', res: '720p', vpid: '0x0311', apid: '0x0312', fav: true, program: 'Morning Show Live' },
+      { num: 3, name: 'Nile Sport', satId: 'nilesat7w', tpId: 'tp28', enc: 'FTA', res: '576i', vpid: '0x0405', apid: '0x0406', fav: false, program: 'East & North Africa Football' },
+      { num: 4, name: 'Travelxp 4K Europe', satId: 'hotbird13', tpId: 'tp8', enc: 'Irdeto/Nagra', res: '2160p', vpid: '0x01C9', apid: '0x01CA', fav: false, program: 'Great Migrations' },
+      { num: 5, name: 'Al Aoula Inter HD', satId: 'hotbird13', tpId: 'tp10', enc: 'FTA', res: '1080i', vpid: '0x03E9', apid: '0x0100', fav: false, program: 'Cultural Panorama' },
+      { num: 6, name: 'Max TV FTA', satId: 'eut16', tpId: 'tp4', enc: 'FTA', res: '1080i', vpid: '0x0501', apid: '0x0502', fav: true, program: 'Africa Business Update' },
+      { num: 7, name: 'Das Erste HD', satId: 'astra19', tpId: 'tp12', enc: 'FTA', res: '720p', vpid: '0x13ED', apid: '0x13EE', fav: false, program: 'Tagesschau Morning' },
+      { num: 8, name: 'Adom TV', satId: 'ses5', tpId: 'tp17', enc: 'FTA', res: '576i', vpid: '0x0601', apid: '0x0602', fav: false, program: 'Regional Drama' },
+      { num: 9, name: 'CGTN HD', satId: 'nilesat7w', tpId: 'tp30', enc: 'FTA', res: '1080i', vpid: '0x0701', apid: '0x0702', fav: false, program: 'Global Business Hour' },
+      { num: 10, name: 'International FTA Feed', satId: 'eut7', tpId: 'tp1', enc: 'FTA', res: '1080i', vpid: '0x0801', apid: '0x0802', fav: true, program: 'East Africa News Digest' }
+    ];
+
+    // =========================================================================
+    // 4. APPLICATION STATE & SAFE PERSISTENCE
+    // =========================================================================
+    const STORAGE_KEY = 'satlink_pro_state_v1';
+    function loadSaved() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    }
+    const saved = loadSaved() || {};
+
+    const state = {
+      route: 'dashboard',
+      theme: saved.theme || 'dark',
+      lang: saved.lang || 'en',
+      installerMode: saved.installerMode || false,
+      location: saved.location || { name: 'Kanyakwar, Kisumu, KE', lat: -0.0917, lon: 34.7680 },
+      selectedSatId: saved.selectedSatId || 'eut7',
+      favSats: saved.favSats || ['eut7', 'is20', 'ses5', 'nilesat7w'],
+      satellites: DEFAULT_SATELLITES,
+      transponders: saved.transponders || DEFAULT_TRANSPONDERS,
+      channels: saved.channels || INITIAL_CHANNELS,
+      activeChannelNum: 10,
+      savedLocations: saved.savedLocations || [
+        { id: 'loc1', name: 'Kanyakwar Base Station', lat: -0.0917, lon: 34.7680, satId: 'eut7', dishCm: 90, note: 'Clear southern/western horizon' }
+      ],
+      history: saved.history || [],
+      // Sensors / Simulation
+      heading: 265,
+      pitch: 72,
+      roll: 0,
+      useLiveSensors: false,
+      audioEnabled: false,
+      arCameraActive: false,
+      arStream: null,
+      // Receiver state
+      receiver: {
+        connected: true,
+        mode: 'demo',
+        adapterId: saved.adapterId || 'gmscreen_gx',
+        ip: saved.receiverIp || '192.168.1.105',
+        name: 'SatLink Demo Tuner (Virtual)',
+        power: true,
+        volume: 68,
+        muted: false,
+        remoteLayout: saved.remoteLayout || 'gmscreen',
+        lastCommand: 'READY',
+        discovered: []
+      },
+      // Live signal telemetry
+      signal: { strength: 78, quality: 71, snr: 12.4, ber: 0.00018, locked: true, history: [] },
+      // Filters
+      satSearch: '',
+      tpSearch: '',
+      tpSatFilter: 'all',
+      tpBandFilter: 'all',
+      tpPolFilter: 'all',
+      tpFavOnly: false,
+      // Scanner state
+      scanRunning: false,
+      scanProgress: 0,
+      scanFound: [],
+      // Chart handle
+      signalChart: null,
+      signalTimer: null,
+      audioTimer: null,
+      audioCtx: null
+    };
+
+    function persistState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          theme: state.theme,
+          lang: state.lang,
+          installerMode: state.installerMode,
+          location: state.location,
+          selectedSatId: state.selectedSatId,
+          favSats: state.favSats,
+          transponders: state.transponders,
+          channels: state.channels,
+          savedLocations: state.savedLocations,
+          history: state.history,
+          adapterId: state.receiver.adapterId,
+          receiverIp: state.receiver.ip,
+          remoteLayout: state.receiver.remoteLayout
+        }));
+      } catch (e) { /* Ignore storage quota/sandbox errors */ }
+    }
+
+    // =========================================================================
+    // 5. SPHERICAL GEOSTATIONARY CALCULATIONS (REAL PHYSICS)
+    // =========================================================================
+    function calcLookAngles(obsLatDeg, obsLonDeg, satLonDeg) {
+      const Re = 6378.137;
+      const Rs = 42164.0;
+      const deg = Math.PI / 180;
+      const lat = obsLatDeg * deg;
+      const dLon = (satLonDeg - obsLonDeg) * deg;
+
+      // Central angle gamma
+      const cosGamma = Math.max(-1, Math.min(1, Math.cos(lat) * Math.cos(dLon)));
+      const gamma = Math.acos(cosGamma);
+      const sinGamma = Math.sin(gamma);
+
+      // Slant range (km)
+      const distanceKm = Math.sqrt(Re * Re + Rs * Rs - 2 * Re * Rs * cosGamma);
+
+      // Elevation (deg)
+      let elevationDeg = 90;
+      if (sinGamma > 1e-9) {
+        elevationDeg = Math.atan((cosGamma - Re / Rs) / sinGamma) / deg;
+      }
+
+      // True Azimuth (deg clockwise from North)
+      let azimuthDeg = 180;
+      if (Math.abs(sinGamma) > 1e-9) {
+        azimuthDeg = Math.atan2(Math.sin(dLon), -Math.sin(lat) * Math.cos(dLon)) / deg;
+        if (azimuthDeg < 0) azimuthDeg += 360;
+      }
+
+      // LNB Skew (guard equatorial singularity when |lat| is near 0°)
+      let skewDeg = 0;
+      if (Math.abs(obsLatDeg) < 0.05) {
+        skewDeg = Math.sin(dLon) >= 0 ? -90 : 90;
+      } else {
+        skewDeg = Math.atan(Math.sin(dLon) / Math.tan(lat)) / deg;
+      }
+      // Keep display cleanly readable within [-90, 90]
+      if (skewDeg > 90) skewDeg -= 180;
+      if (skewDeg < -90) skewDeg += 180;
+
+      return {
+        az: Number(azimuthDeg.toFixed(1)),
+        el: Number(elevationDeg.toFixed(1)),
+        skew: Number(skewDeg.toFixed(1)),
+        dist: Math.round(distanceKm),
+        visible: elevationDeg > 0
+      };
+    }
+
+    function getSelectedSat() {
+      return state.satellites.find(s => s.id === state.selectedSatId) || state.satellites[0];
+    }
+
+    function angleDiff(target, current) {
+      let d = ((target - current + 540) % 360) - 180;
+      return d;
+    }
+
+    function compassCardinal(deg) {
+      const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+      return dirs[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+    }
+
+    function formatLon(lon) {
+      return `${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
+    }
+
+    function t(key) {
+      return (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
+    }
+
+    // =========================================================================
+    // 6. UI HELPERS: TOAST, MODAL, AUDIO GUIDANCE
+    // =========================================================================
+    function toast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        info: 'border-sky-500/40 text-sky-200 bg-slate-900/95',
+        success: 'border-emerald-500/40 text-emerald-200 bg-slate-900/95',
+        warn: 'border-amber-500/40 text-amber-200 bg-slate-900/95',
+        error: 'border-rose-500/40 text-rose-200 bg-slate-900/95'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto border rounded-xl px-3.5 py-2.5 text-xs font-medium shadow-lg backdrop-blur ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 260); }, 2800);
+    }
+
+    function openModal(title, html) {
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalBody').innerHTML = html;
+      document.getElementById('appModal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+    function closeModal() {
+      document.getElementById('appModal').classList.add('hidden');
+    }
+
+    function toggleAudioGuidance() {
+      state.audioEnabled = !state.audioEnabled;
+      if (state.audioEnabled) {
+        if (!state.audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) state.audioCtx = new AC();
+        }
+        if (state.audioCtx && state.audioCtx.state === 'suspended') {
+          state.audioCtx.resume().catch(() => {});
+        }
+        startAudioLoop();
+        toast('Audio alignment guidance enabled', 'success');
+      } else {
+        stopAudioLoop();
+        toast('Audio guidance muted', 'info');
+      }
+      render();
+    }
+
+    function stopAudioLoop() {
+      if (state.audioTimer) { clearInterval(state.audioTimer); state.audioTimer = null; }
+    }
+
+    function startAudioLoop() {
+      stopAudioLoop();
+      state.audioTimer = setInterval(() => {
+        if (!state.audioEnabled || !state.audioCtx) return;
+        const sat = getSelectedSat();
+        const look = calcLookAngles(state.location.lat, state.location.lon, sat.lon);
+        const azErr = Math.abs(angleDiff(look.az, state.heading));
+        const elErr = Math.abs(look.el - state.pitch);
+        const totalErr = Math.min(90, Math.sqrt(azErr * azErr + elErr * elErr));
+        const locked = totalErr <= 4;
+
+        try {
+          const osc = state.audioCtx.createOscillator();
+          const gain = state.audioCtx.createGain();
+          osc.type = locked ? 'sine' : 'triangle';
+          // Higher pitch as dish gets closer to target
+          const freq = locked ? 1046 : Math.max(260, 880 - totalErr * 7);
+          osc.frequency.setValueAtTime(freq, state.audioCtx.currentTime);
+          gain.gain.setValueAtTime(0.06, state.audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, state.audioCtx.currentTime + (locked ? 0.22 : 0.09));
+          osc.connect(gain);
+          gain.connect(state.audioCtx.destination);
+          osc.start();
+          osc.stop(state.audioCtx.currentTime + (locked ? 0.23 : 0.1));
+        } catch (e) {}
+      }, 420);
+    }
+
+    function stopArCamera() {
+      if (state.arStream) {
+        state.arStream.getTracks().forEach(tr => tr.stop());
+        state.arStream = null;
+      }
+      state.arCameraActive = false;
+    }
+
+    function requestGps() {
+      if (!navigator.geolocation) {
+        toast('Geolocation is not supported in this browser.', 'warn');
+        return;
+      }
+      toast('Acquiring GPS coordinates…', 'info');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          state.location = {
+            name: 'Live GPS Fix',
+            lat: Number(pos.coords.latitude.toFixed(4)),
+            lon: Number(pos.coords.longitude.toFixed(4))
+          };
+          persistState();
+          updateHeaderPills();
+          toast(`GPS updated: ${state.location.lat}°, ${state.location.lon}°`, 'success');
+          render();
+        },
+        () => {
+          toast('GPS unavailable here — using saved coordinates. Adjust manually if needed.', 'warn');
+        },
+        { enableHighAccuracy: true, timeout: 6000 }
+      );
+    }
+
+    function enableLiveSensors() {
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission()
+          .then(res => {
+            if (res === 'granted') {
+              attachOrientationListener();
+            } else {
+              toast('Sensor permission denied — use sliders to simulate.', 'warn');
+            }
+          }).catch(() => toast('Sensor permission unavailable.', 'warn'));
+      } else if (typeof window.DeviceOrientationEvent !== 'undefined') {
+        attachOrientationListener();
+      } else {
+        toast('Device orientation sensors not detected — using interactive simulator.', 'warn');
+      }
+    }
+
+    let orientationAttached = false;
+    function attachOrientationListener() {
+      state.useLiveSensors = !state.useLiveSensors;
+      if (!orientationAttached) {
+        window.addEventListener('deviceorientation', ev => {
+          if (!state.useLiveSensors) return;
+          if (typeof ev.alpha === 'number') {
+            state.heading = Math.round((360 - ev.alpha) % 360);
+          }
+          if (typeof ev.beta === 'number') {
+            state.pitch = Math.max(0, Math.min(90, Math.round(ev.beta)));
+          }
+          if (state.route === 'finder' || state.route === 'align' || state.route === 'ar') {
+            renderLiveAngleMetrics();
+          }
+        });
+        orientationAttached = true;
+      }
+      toast(state.useLiveSensors ? 'Live compass/gyro sensors active' : 'Switched to manual sensor sliders', 'info');
+      render();
+    }
+
+    // =========================================================================
+    // 7. SIGNAL TELEMETRY LOOP (SIMULATED CONNECTED RECEIVER)
+    // =========================================================================
+    function startSignalLoop() {
+      if (state.signalTimer) clearInterval(state.signalTimer);
+      // Seed initial history
+      if (state.signal.history.length === 0) {
+        for (let i = 0; i < 20; i++) {
+          state.signal.history.push({ t: `${i}s`, str: 76 + Math.round(Math.sin(i * 0.5) * 3), qual: 69 + Math.round(Math.cos(i * 0.4) * 3), snr: Number((12.2 + Math.sin(i * 0.3) * 0.4).toFixed(1)) });
+        }
+      }
+      state.signalTimer = setInterval(() => {
+        if (!state.receiver.connected || !state.receiver.power) {
+          state.signal.strength = 0;
+          state.signal.quality = 0;
+          state.signal.snr = 0;
+          state.signal.ber = 0;
+          state.signal.locked = false;
+        } else {
+          const sat = getSelectedSat();
+          const look = calcLookAngles(state.location.lat, state.location.lon, sat.lon);
+          const azErr = Math.abs(angleDiff(look.az, state.heading));
+          const elErr = Math.abs(look.el - state.pitch);
+          const alignFactor = Math.max(0.25, 1 - Math.min(1, (azErr + elErr) / 140));
+          const jitter = (Math.random() - 0.5) * 3.2;
+
+          // If receiver is actively used on dashboard/signal, reflect realistic strong lock
+          const baseStr = state.route === 'align' || state.route === 'finder'
+            ? Math.round(Math.min(96, Math.max(18, 25 + alignFactor * 70 + jitter)))
+            : Math.round(Math.min(92, Math.max(68, 80 + jitter)));
+          const baseQual = state.route === 'align' || state.route === 'finder'
+            ? Math.round(Math.min(94, Math.max(0, (alignFactor - 0.2) * 115 + jitter)))
+            : Math.round(Math.min(88, Math.max(58, 73 + jitter)));
+
+          state.signal.strength = look.visible ? baseStr : 14;
+          state.signal.quality = look.visible ? Math.max(0, baseQual) : 0;
+          state.signal.locked = state.signal.quality >= 42;
+          state.signal.snr = state.signal.locked ? Number((5.5 + (state.signal.quality / 100) * 10.2).toFixed(1)) : Number((Math.random() * 2.1).toFixed(1));
+          state.signal.ber = state.signal.locked ? Number((0.0009 / Math.max(1, state.signal.snr / 4)).toFixed(5)) : 0.015;
+        }
+
+        const nowLabel = new Date().toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' });
+        state.signal.history.push({ t: nowLabel, str: state.signal.strength, qual: state.signal.quality, snr: state.signal.snr });
+        if (state.signal.history.length > 26) state.signal.history.shift();
+
+        if (state.route === 'signal' && state.signalChart) {
+          updateSignalChartDom();
+        }
+      }, 1500);
+    }
+
+    function updateHeaderPills() {
+      const sat = getSelectedSat();
+      const hdrSat = document.getElementById('hdrSatLabel');
+      const hdrLoc = document.getElementById('hdrLocLabel');
+      const hdrRxDot = document.getElementById('hdrRxDot');
+      const hdrRxLabel = document.getElementById('hdrRxLabel');
+      const sidebarTp = document.getElementById('sidebarTpCount');
+      const badge = document.getElementById('installerBadge');
+
+      if (hdrSat) hdrSat.textContent = `${sat.name} (${formatLon(sat.lon)})`;
+      if (hdrLoc) hdrLoc.textContent = state.location.name.length > 20 ? state.location.name.slice(0, 18) + '…' : state.location.name;
+      if (hdrRxDot) hdrRxDot.className = `w-2 h-2 rounded-full ${state.receiver.connected && state.receiver.power ? 'bg-emerald-400' : state.receiver.connected ? 'bg-amber-400' : 'bg-rose-400'}`;
+      if (hdrRxLabel) hdrRxLabel.textContent = state.receiver.connected ? (state.receiver.mode === 'demo' ? 'Receiver: Demo' : `Connected: ${state.receiver.ip}`) : 'Receiver: Offline';
+      if (sidebarTp) sidebarTp.textContent = String(state.transponders.length);
+      if (badge) badge.classList.toggle('hidden', !state.installerMode);
+    }
+
+    function applyTheme() {
+      const root = document.documentElement;
+      if (state.theme === 'dark') {
+        root.classList.add('dark');
+      } else {
+        root.classList.remove('dark');
+      }
+      const icon = document.getElementById('themeIcon');
+      if (icon) {
+        icon.setAttribute('data-lucide', state.theme === 'dark' ? 'sun' : 'moon');
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+
+    function applyStaticI18n() {
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        el.textContent = t(key);
+      });
+      document.getElementById('langToggleBtn').textContent = state.lang.toUpperCase();
+    }
+
+    function navigate(route) {
+      if (state.route === 'ar' && route !== 'ar') stopArCamera();
+      state.route = route;
+      document.querySelectorAll('[data-nav]').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-nav') === route);
+      });
+      document.getElementById('mobileDrawer').classList.add('hidden');
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // =========================================================================
+    // 8. VIEW RENDERERS
+    // =========================================================================
+    function render() {
+      updateHeaderPills();
+      applyStaticI18n();
+      const main = document.getElementById('mainContent');
+      if (state.signalChart && state.route !== 'signal') {
+        state.signalChart.destroy();
+        state.signalChart = null;
+      }
+
+      switch (state.route) {
+        case 'dashboard': main.innerHTML = renderDashboard(); break;
+        case 'finder': main.innerHTML = renderFinder(); break;
+        case 'align': main.innerHTML = renderAlign(); break;
+        case 'ar': main.innerHTML = renderAR(); break;
+        case 'receivers': main.innerHTML = renderReceivers(); break;
+        case 'signal': main.innerHTML = renderSignal(); initSignalChart(); break;
+        case 'remote': main.innerHTML = renderRemote(); break;
+        case 'scanner': main.innerHTML = renderScanner(); break;
+        case 'database': main.innerHTML = renderDatabase(); break;
+        case 'channels': main.innerHTML = renderChannels(); break;
+        case 'tools': main.innerHTML = renderTools(); break;
+        case 'settings': main.innerHTML = renderSettings(); break;
+        default: main.innerHTML = renderDashboard();
+      }
+      bindViewHandlers();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // --- 8.1 DASHBOARD ---
+    function renderDashboard() {
+      const sat = getSelectedSat();
+      const look = calcLookAngles(state.location.lat, state.location.lon, sat.lon);
+      const ch = state.channels.find(c => c.num === state.activeChannelNum) || state.channels[0];
+      const tiles = [
+        { id: 'receivers', icon: 'router', color: 'from-blue-600 to-cyan-500', label: t('navReceivers'), desc: 'Wi-Fi / LAN / API' },
+        { id: 'finder', icon: 'compass', color: 'from-sky-500 to-indigo-500', label: t('navFinder'), desc: `${look.az}° Az · ${look.el}° El` },
+        { id: 'align', icon: 'crosshair', color: 'from-emerald-500 to-teal-600', label: t('navAlign'), desc: 'Step-by-step guide' },
+        { id: 'ar', icon: 'camera', color: 'from-violet-500 to-blue-600', label: t('navAR'), desc: 'Camera sky HUD' },
+        { id: 'database', icon: 'database', color: 'from-cyan-600 to-blue-700', label: t('navDatabase'), desc: `${state.satellites.length} sats · ${state.transponders.length} TPs` },
+        { id: 'scanner', icon: 'radar', color: 'from-amber-500 to-orange-600', label: t('navScanner'), desc: 'Scan satellite TPs' },
+        { id: 'channels', icon: 'tv', color: 'from-pink-500 to-rose-600', label: t('navChannels'), desc: `${state.channels.length} channels` },
+        { id: 'remote', icon: 'gamepad-2', color: 'from-indigo-500 to-purple-600', label: t('navRemote'), desc: 'Virtual keypad' },
+        { id: 'signal', icon: 'activity', color: 'from-emerald-600 to-sky-500', label: t('navSignal'), desc: `SNR ${state.signal.snr} dB` },
+        { id: 'tools', icon: 'wrench', color: 'from-slate-500 to-slate-700', label: t('navTools'), desc: 'LNB, Cable, Dish' },
+        { id: 'settings', icon: 'settings', color: 'from-blue-700 to-slate-700', label: t('navSettings'), desc: `EN/SW · ${state.theme}` }
+      ];
+
+      return `
+        <div class="space-y-4">
+          <!-- Hero Banner -->
+          <div class="card p-4 sm:p-6 glow-blue bg-gradient-to-br from-blue-950/80 via-[#0d1628] to-cyan-950/50 border-sky-500/30">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div class="space-y-1.5">
+                <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                  ${t('dashWelcome')}
+                </div>
+                <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">SatLink Pro</h1>
+                <p class="text-xs sm:text-sm text-slate-300 max-w-xl">${t('dashSub')}</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button data-goto="finder" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                  <i data-lucide="compass" class="w-4 h-4"></i> Open Finder
+                </button>
+                <button data-goto="receivers" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 border border-white/15 transition">
+                  <i data-lucide="router" class="w-4 h-4"></i> Connect Receiver
+                </button>
+              </div>
+            </div>
+
+            <!-- Live Readout Strip -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-5">
+              <div class="rounded-xl bg-black/30 border border-white/10 p-3">
+                <div class="text-[11px] text-slate-400">${t('azLabel')}</div>
+                <div class="text-xl font-bold font-mono text-sky-300 tabular">${look.az}° <span class="text-xs font-sans text-slate-300">${compassCardinal(look.az)}</span></div>
+              </div>
+              <div class="rounded-xl bg-black/30 border border-white/10 p-3">
+                <div class="text-[11px] text-slate-400">${t('elLabel')}</div>
+                <div class="text-xl font-bold font-mono ${look.visible ? 'text-emerald-300' : 'text-rose-400'} tabular">${look.el}°</div>
+              </div>
+              <div class="rounded-xl bg-black/30 border border-white/10 p-3">
+                <div class="text-[11px] text-slate-400">${t('skewLabel')}</div>
+                <div class="text-xl font-bold font-mono text-amber-300 tabular">${look.skew > 0 ? '+' : ''}${look.skew}°</div>
+              </div>
+              <div class="rounded-xl bg-black/30 border border-white/10 p-3">
+                <div class="text-[11px] text-slate-400">${t('distLabel')}</div>
+                <div class="text-xl font-bold font-mono text-white tabular">${look.dist.toLocaleString()} <span class="text-xs font-sans text-slate-400">km</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Sat Selector + Active Receiver Channel -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="card p-4 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-[11px] muted font-medium">${t('targetSat')}</div>
+                <select id="dashSatSelect" class="mt-1 w-full bg-transparent font-bold text-sm focus:outline-none border-b pb-1" style="border-color: var(--border);">
+                  ${state.satellites.map(s => `<option value="${s.id}" ${s.id === state.selectedSatId ? 'selected' : ''} class="text-slate-900">${s.name} (${formatLon(s.lon)})</option>`).join('')}
+                </select>
+                <div class="text-[11px] muted mt-1">${sat.operator} · ${sat.bands.join('/')} Band</div>
+              </div>
+              <button id="dashGpsBtn" class="shrink-0 px-3 py-2 rounded-xl surface-2 text-xs font-semibold flex items-center gap-1.5 hover:border-sky-400/60 transition">
+                <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-400"></i> GPS
+              </button>
+            </div>
+
+            <div class="card p-4 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full ${state.receiver.connected ? 'bg-emerald-400' : 'bg-rose-400'}"></span>
+                  <span class="text-[11px] muted font-medium">${state.receiver.name}</span>
+                </div>
+                <div class="font-bold text-sm mt-1 truncate">CH ${ch.num}: ${ch.name}</div>
+                <div class="text-[11px] muted font-mono mt-0.5">Str ${state.signal.strength}% · Qual ${state.signal.quality}% · ${state.signal.locked ? 'LOCKED' : 'NO LOCK'}</div>
+              </div>
+              <button data-goto="remote" class="shrink-0 px-3 py-2 rounded-xl surface-2 text-xs font-semibold flex items-center gap-1.5 hover:border-sky-400/60 transition">
+                <i data-lucide="gamepad-2" class="w-3.5 h-3.5 text-sky-400"></i> Remote
+              </button>
+            </div>
+          </div>
+
+          <!-- Main Module Icon Grid -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            ${tiles.map(tile => `
+              <button data-goto="${tile.id}" class="card p-4 text-left hover:border-sky-400/60 hover:-translate-y-0.5 transition group">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br ${tile.color} flex items-center justify-center text-white mb-3 shadow">
+                  <i data-lucide="${tile.icon}" class="w-5 h-5"></i>
+                </div>
+                <div class="font-semibold text-sm group-hover:text-sky-400 transition">${tile.label}</div>
+                <div class="text-[11px] muted mt-0.5 truncate">${tile.desc}</div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // --- 8.2 ADVANCED SATELLITE FINDER ---
+    function renderFinder() {
+      const sat = getSelectedSat();
+      const look = calcLookAngles(state.location.lat, state.location.lon, sat.lon);
+      const azDiff = angleDiff(look.az, state.heading);
+      const elDiff = Number((look.el - state.pitch).toFixed(1));
+      const aligned = look.visible && Math.abs(azDiff) <= 4 && Math.abs(elDiff) <= 4;
+
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="compass" class="w-5 h-5 text-sky-400"></i> ${t('navFinder')}</h2>
+              <p class="text-xs muted">Real geostationary geometry using GPS, compass, and inclinometer sensors.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="finderSensorBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border ${state.useLiveSensors ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300' : 'surface-2'} flex items-center gap-1.5">
+                <i data-lucide="smartphone" class="w-3.5 h-3.5"></i> ${state.useLiveSensors ? 'Live Sensors ON' : 'Use Phone Sensors'}
+              </button>
+              <button id="finderAudioBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border ${state.audioEnabled ? 'bg-sky-500/20 border-sky-400/50 text-sky-300' : 'surface-2'} flex items-center gap-1.5">
+                <i data-lucide="${state.audioEnabled ? 'volume-2' : 'volume-x'}" class="w-3.5 h-3.5"></i> ${state.audioEnabled ? t('audioOn') : t('audioOff')}
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <!-- Compass Column -->
+            <div class="lg:col-span-5 card p-5 flex flex-col items-center justify-center space-y-4 ${aligned ? 'border-emerald-400/70 glow-green' : ''}">
+              <div class="relative w-64 h-64 sm:w-72 sm:h-72">
+                ${aligned ? '<div class="absolute inset-4 rounded-full border-2 border-emerald-400 pulse-ring"></div>' : ''}
+                <svg id="compassSvg" viewBox="0 0 260 260" class="w-full h-full">
+                  <circle cx="130" cy="130" r="118" fill="none" stroke="#1f3354" stroke-width="2" />
+                  <circle cx="130" cy="130" r="96" fill="none" stroke="#1f3354" stroke-width="1" stroke-dasharray="4 4" />
+                  <circle cx="130" cy="130" r="46" fill="none" stroke="#1f3354" stroke-width="1" />
+                  <!-- Rotating Compass Dial -->
+                  <g id="compassDial" transform="rotate(${-state.heading} 130 130)">
+                    ${Array.from({ length: 36 }).map((_, i) => {
+                      const a = i * 10;
+                      const isMaj = a % 90 === 0;
+                      const isMed = a % 30 === 0;
+                      const y1 = isMaj ? 14 : (isMed ? 18 : 22);
+                      return `<line x1="130" y1="${y1}" x2="130" y2="28" stroke="${isMaj ? '#38bdf8' : '#475569'}" stroke-width="${isMaj ? 2.5 : 1}" transform="rotate(${a} 130 130)" />`;
+                    }).join('')}
+                    <text x="130" y="45" text-anchor="middle" fill="#ef4444" font-size="14" font-weight="700">N</text>
+                    <text x="217" y="135" text-anchor="middle" fill="#94a3b8" font-size="12" font-weight="600">E</text>
+                    <text x="130" y="224" text-anchor="middle" fill="#94a3b8" font-size="12" font-weight="600">S</text>
+                    <text x="43" y="135" text-anchor="middle" fill="#94a3b8" font-size="12" font-weight="600">W</text>
+                    <!-- Satellite Target Marker -->
+                    <g transform="rotate(${look.az} 130 130)">
+                      <line x1="130" y1="130" x2="130" y2="28" stroke="${aligned ? '#10b981' : '#38bdf8'}" stroke-width="3" stroke-dasharray="6 4" />
+                      <circle cx="130" cy="28" r="10" fill="${aligned ? '#10b981' : '#0ea5e9'}" stroke="#ffffff" stroke-width="2" />
+                      <text x="130" y="31.5" text-anchor="middle" fill="#fff" font-size="7" font-weight="700">SAT</text>
+                    </g>
+                  </g>
+                  <!-- Fixed Phone Heading Indicator -->
+                  <polygon points="130,6 123,20 137,20" fill="#f59e0b" />
+                  <!-- Center Readout -->
+                  <circle cx="130" cy="130" r="34" fill="#0d1628" stroke="${aligned ? '#10b981' : '#38bdf8'}" stroke-width="2" />
+                  <text id="compassHeadingTxt" x="130" y="128" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700" font-family="monospace">${state.heading}°</text>
+                  <text x="130" y="143" text-anchor="middle" fill="#94a3b8" font-size="9">HEADING</text>
+                </svg>
+              </div>
+              <div id="finderAlignBanner" class="w-full text-center px-3 py-2 rounded-xl text-xs font-semibold ${!look.visible ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : aligned ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'}">
+                ${!look.visible ? 'Satellite is below the horizon from this location.' : aligned ? 'LOCKED ON TARGET — Fine-tune using receiver RF meter!' : `Turn ${azDiff > 0 ? 'RIGHT' : 'LEFT'} ${Math.abs(azDiff).toFixed(0)}° · Tilt ${elDiff > 0 ? 'UP' : 'DOWN'} ${Math.abs(elDiff).toFixed(0)}°`}
+              </div>
+
+              <!-- Sensor Simulation Sliders -->
+              <div class="w-full space-y-2.5 pt-2 border-t" style="border-color: var(--border);">
+                <div>
+                  <div class="flex justify-between text-[11px] mb-1">
+                    <span class="muted">Simulated Compass Heading</span>
+                    <span id="headingSliderVal" class="font-mono font-semibold">${state.heading}° (${compassCardinal(state.heading)})</span>
+                  </div>
+                  <input id="headingSlider" type="range" min="0" max="359" value="${state.heading}" class="w-full" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px] mb-1">
+                    <span class="muted">Simulated Phone Elevation Tilt</span>
+                    <span id="pitchSliderVal" class="font-mono font-semibold">${state.pitch}°</span>
+                  </div>
+                  <input id="pitchSlider" type="range" min="0" max="90" value="${state.pitch}" class="w-full" />
+                </div>
+                <button id="snapTargetBtn" class="w-full py-1.5 rounded-lg surface-2 text-[11px] font-semibold text-sky-400 hover:border-sky-400/50 transition">
+                  Snap Simulator to Target (${look.az}° / ${Math.max(0, Math.round(look.el))}°)
+                </button>
+              </div>
+            </div>
+
+            <!-- Controls & Metrics Column -->
+            <div class="lg:col-span-7 space-y-3">
+              <div class="card p-4 space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="text-[11px] muted font-medium">Select Satellite</label>
+                    <select id="finderSatSelect" class="mt-1 w-full px-3 py-2 rounded-xl surface-2 text-sm font-semibold focus:outline-none">
+                      ${state.satellites.map(s => `<option value="${s.id}" ${s.id === state.selectedSatId ? 'selected' : ''} class="text-slate-900">${s.name} — ${formatLon(s.lon)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-[11px] muted font-medium">Location Preset</label>
+                    <select id="finderPresetSelect" class="mt-1 w-full px-3 py-2 rounded-xl surface-2 text-sm focus:outline-none">
+                      ${PRESET_LOCATIONS.map(p => `<option value="${p.name}" ${p.name === state.location.name ? 'selected' : ''} class="text-slate-900">${p.name}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 items-end">
+                  <div>
+                    <label class="text-[11px] muted">Latitude (°)</label>
+                    <input id="locLatInput" type="number" step="0.0001" value="${state.location.lat}" class="mt-1 w-full px-3 py-1.5 rounded-xl surface-2 font-mono text-xs" />
+                  </div>
+                  <div>
+                    <label class="text-[11px] muted">Longitude (°)</label>
+                    <input id="locLonInput" type="number" step="0.0001" value="${state.location.lon}" class="mt-1 w-full px-3 py-1.5 rounded-xl surface-2 font-mono text-xs" />
+                  </div>
+                  <div class="flex gap-1.5 col-span-2 sm:col-span-1">
+                    <button id="applyLocBtn" class="flex-1 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">Update</button>
+                    <button id="gpsFixBtn" class="px-2.5 py-1.5 rounded-xl surface-2 text-xs font-semibold" title="${t('useGps')}"><i data-lucide="locate-fixed" class="w-4 h-4 text-emerald-400"></i></button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 4 Big Angle Cards -->
+              <div class="grid grid-cols-2 gap-3">
+                <div class="card p-4">
+                  <div class="text-xs muted">${t('azLabel')}</div>
+                  <div class="text-2xl sm:text-3xl font-bold font-mono text-sky-400 tabular mt-1">${look.az}°</div>
+                  <div class="text-[11px] muted mt-1">${compassCardinal(look.az)} · Error <span id="azErrReadout" class="font-mono font-semibold">${azDiff > 0 ? '+' : ''}${azDiff.toFixed(1)}°</span></div>
+                </div>
+                <div class="card p-4">
+                  <div class="text-xs muted">${t('elLabel')}</div>
+                  <div class="text-2xl sm:text-3xl font-bold font-mono ${look.visible ? 'text-emerald-400' : 'text-rose-400'} tabular mt-1">${look.el}°</div>
+                  <div class="text-[11px] muted mt-1">${look.visible ? 'Above horizon' : 'Below horizon'} · Δ <span id="elErrReadout" class="font-mono font-semibold">${elDiff > 0 ? '+' : ''}${elDiff}°</span></div>
+                </div>
+                <div class="card p-4">
+                  <div class="text-xs muted">${t('skewLabel')}</div>
+                  <div class="text-2xl sm:text-3xl font-bold font-mono text-amber-400 tabular mt-1">${look.skew > 0 ? '+' : ''}${look.skew}°</div>
+                  <div class="text-[11px] muted mt-1">Facing dish: ${look.skew >= 0 ? 'Clockwise' : 'Counter-clockwise'}</div>
+                </div>
+                <div class="card p-4">
+                  <div class="text-xs muted">${t('distLabel')}</div>
+                  <div class="text-2xl sm:text-3xl font-bold font-mono tabular mt-1">${look.dist.toLocaleString()}</div>
+                  <div class="text-[11px] muted mt-1">km · Rec. dish ≥ ${sat.dishCm} cm</div>
+                </div>
+              </div>
+
+              <!-- Sensor Notice -->
+              <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200/90 flex items-start gap-2.5">
+                <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5 text-amber-400"></i>
+                <span>${t('sensorNotice')}</span>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button data-goto="ar" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center gap-1.5"><i data-lucide="camera" class="w-4 h-4"></i> Launch AR Sky View</button>
+                <button id="saveSiteBtn" class="px-4 py-2 rounded-xl surface-2 text-xs font-semibold flex items-center gap-1.5 hover:border-sky-400/50"><i data-lucide="bookmark-plus" class="w-4 h-4 text-sky-400"></i> Save Alignment Site</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLiveAngleMetrics() {
+      const sat = getSelectedSat();
+      const look = calcLookAngles(state.location.lat, state.location.lon, sat.lon);
+      const azDiff = angleDiff(look.az, state.heading);
+      const elDiff = Number((look.el - state.pitch).toFixed(1));
+      const aligned = look.visible && Math.abs(azDiff) <= 4 && Math.abs(elDiff) <= 4;
+
+      const dial = document.getElementById('compassDial');
+      if (dial) dial.setAttribute('transform', `rotate(${-state.heading} 130 130)`);
+      const hTxt = document.getElementById('compassHeadingTxt');
+      if (hTxt) hTxt.textContent = `${state.heading}°`;
+      const hVal = document.getElementById('headingSliderVal');
+      if (hVal) hVal.textContent = `${state.heading}° (${compassCardinal(state.heading)})`;
+      const pVal = document.getElementById('pitchSliderVal');
+      if (pVal) pVal.textContent = `${state.pitch}°`;
+      const azErr = document.getElementById('azErrReadout');
+      if (azErr) azErr.textContent = `${azDiff > 0 ? '+' : ''}${azDiff.toFixed(1)}°`;
+      const elErr = document.getElementById('elErrReadout');
+      if (elErr) elErr.textContent = `${elDiff > 0 ? '+' : ''}${elDiff}°`;
+
+      const banner = document.getElementById('finderAlignBanner');
+      if (banner) {
+        banner.className = `w-full text-center px-3 py-2 rounded-xl text-xs font-semibold ${!look.visible ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : aligned ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'}`;
+        banner.textContent = !look.visible ? 'Satellite is below the horizon from this location.' : aligned ? 'LOCKED ON TARGET — Fine-tune using receiver RF meter!' : `Turn ${azDiff > 0 ? 'RIGHT' : 'LEFT'} ${Math.abs(azDiff).toFixed(0)}° · Tilt ${elDiff > 0 ? 'UP' : 'DOWN'} ${Math.abs(elDiff).toFixed(0)}°`;
+      }
+      // Update Dish Alignment view live numbers if active
+      const alCurAz = document.getElementById('alignCurAz');
+      if (alCurAz) alCurAz.textContent = `${state.heading}°`;
+      const alCurEl = document.getElementById('alignCurEl');
+      if (alCurEl) alCurEl.textContent = `${state.pitch}°`;
+      const alProgBar = document.getElementById('alignProgressBar');
+      const alProgPct = document.getElementById('alignProgressPct');
+      if (alProgBar || alProgPct) {
+        const err = Math.min(100, Math.sqrt(azDiff * azDiff + elDiff * elDiff));
+        const pct = Math.max(0, Math.round(100 - err));
+        if (alProgBar) {
+          alProgBar.style.width = `${pct}%`;
+          alProgBar.className = `h-full rounded-full transition-all duration-150 ${pct >= 90 ? 'bg-emerald-500' : pct >= 60 ? 'bg-amber-500' : 'bg-rose-500'}`;
+        }
+        if (alProgPct) alProgPct.textContent = `${pct}%`;
+      }
+      // Update AR HUD reticle if active
+      const arRet = document.getElementById('arSatMarker');
+      if (arRet) {
+        const px = Math.max(8, Math.min(92, 50 + azDiff * 1.15));
+        const py = Math.max(12, Math.min(86, 50 - elDiff * 1.2));
+        arRet.style.left = `${px}%`;
+        arRet.style.top = `${py}%`;
+      }
+    }
+
+    // --- 8.3 DISH ALIGNMENT ASSISTANT ---
+    function renderAlign() {
+      const sat = getSelectedSat();
+      const look = calcLookAngles(state.location.lat, state.location.lon, sat.lon);
+      const azDiff = angleDiff(look.az, state.heading);
+      const elDiff = look.el - state.pitch;
+      const err = Math.min(100, Math.sqrt(azDiff * azDiff + elDiff * elDiff));
+      const pct = look.visible ? Math.max(0, Math.round(100 - err)) : 0;
+      const statusColor = pct >= 90 ? 'text-emerald-400 border-emerald-500/40 bg-emerald-500/10' : pct >= 60 ? 'text-amber-400 border-amber-500/40 bg-amber-500/10' : 'text-rose-400 border-rose-500/40 bg-rose-500/10';
+      const statusLabel = !look.visible ? 'OUT OF VIEW' : pct >= 90 ? 'CLOSE / ALIGNED' : pct >= 60 ? 'GETTING CLOSE' : 'OFF TARGET';
+
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="crosshair" class="w-5 h-5 text-emerald-400"></i> ${t('navAlign')}</h2>
+              <p class="text-xs muted">${sat.name} (${formatLon(sat.lon)}) from ${state.location.name}</p>
+            </div>
+            <button id="alignAudioBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border ${state.audioEnabled ? 'bg-sky-500/20 border-sky-400/50 text-sky-300' : 'surface-2'} flex items-center gap-1.5">
+              <i data-lucide="${state.audioEnabled ? 'volume-2' : 'volume-x'}" class="w-3.5 h-3.5"></i> ${state.audioEnabled ? t('audioOn') : t('audioOff')}
+            </button>
+          </div>
+
+          <!-- Progress Indicator -->
+          <div class="card p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="px-2.5 py-1 rounded-full border text-xs font-bold ${statusColor}">${statusLabel}</span>
+              <span id="alignProgressPct" class="text-2xl font-bold font-mono tabular">${pct}%</span>
+            </div>
+            <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden">
+              <div id="alignProgressBar" class="h-full rounded-full transition-all duration-150 ${pct >= 90 ? 'bg-emerald-500' : pct >= 60 ? 'bg-amber-500' : 'bg-rose-500'}" style="width:${pct}%"></div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+              <div class="surface-2 p-3.5 rounded-xl">
+                <div class="text-[11px] muted">Azimuth (Required / Current)</div>
+                <div class="flex items-baseline justify-between mt-1">
+                  <span class="text-xl font-bold font-mono text-sky-400">${look.az}°</span>
+                  <span id="alignCurAz" class="text-lg font-mono font-semibold">${state.heading}°</span>
+                </div>
+                <input id="alignHeadingSlider" type="range" min="0" max="359" value="${state.heading}" class="w-full mt-2" />
+              </div>
+              <div class="surface-2 p-3.5 rounded-xl">
+                <div class="text-[11px] muted">Elevation (Required / Current)</div>
+                <div class="flex items-baseline justify-between mt-1">
+                  <span class="text-xl font-bold font-mono text-emerald-400">${look.el}°</span>
+                  <span id="alignCurEl" class="text-lg font-mono font-semibold">${state.pitch}°</span>
+                </div>
+                <input id="alignPitchSlider" type="range" min="0" max="90" value="${state.pitch}" class="w-full mt-2" />
+              </div>
+              <div class="surface-2 p-3.5 rounded-xl flex flex-col justify-between">
+                <div>
+                  <div class="text-[11px] muted">Required LNB Skew</div>
+                  <div class="text-xl font-bold font-mono text-amber-400 mt-1">${look.skew > 0 ? '+' : ''}${look.skew}°</div>
+                </div>
+                <div class="text-[11px] muted mt-2">Rotate LNB ${look.skew >= 0 ? 'clockwise' : 'counter-clockwise'} when looking into the dish.</div>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button id="logInstallBtn" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5">
+                <i data-lucide="check-circle-2" class="w-4 h-4"></i> Log Alignment to History
+              </button>
+              <button id="alignSnapBtn" class="px-3.5 py-2 rounded-xl surface-2 text-xs font-semibold">Auto-Match Target Angles</button>
+            </div>
+          </div>
+
+          <!-- Step-by-Step Guide -->
+          <div class="card p-5 space-y-3">
+            <h3 class="font-bold text-sm">Step-by-Step Installation Guide</h3>
+            <ol class="space-y-2.5 text-xs">
+              ${[
+                ['Mount Pole Plumb', 'Ensure the mast is 100% vertical using a spirit level before attaching the dish bracket.'],
+                ['Set Elevation Scale', `Loosen elevation bolts and set the dish bracket to approximately ${look.el}° (accounting for offset angle if indicated on your dish).`],
+                ['Set LNB Skew', `Twist the LNB in its collar to ${look.skew > 0 ? '+' : ''}${look.skew}° so horizontal and vertical polarizations isolate cleanly.`],
+                ['Sweep Azimuth Slowly', `Point toward ${look.az}° (${compassCardinal(look.az)}) and sweep left/right in 2° increments while monitoring receiver Quality.`],
+                ['Peak & Lock Bolts', 'Maximize Signal Quality / SNR on your reference transponder, then tighten bolts diagonally in small turns without shifting the dish.']
+              ].map(([title, body], idx) => `
+                <li class="flex items-start gap-3 p-2.5 rounded-xl surface-2">
+                  <span class="w-6 h-6 rounded-full bg-sky-500/20 text-sky-400 font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+                  <div><div class="font-semibold">${title}</div><div class="muted mt-0.5">${body}</div></div>
+                </li>
+              `).join('')}
+            </ol>
+            <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200/90">
+              ${t('sensorNotice')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- 8.4 AR SATELLITE FINDER ---
+    function renderAR() {
+      const sat = getSelectedSat();
+      const look = calcLookAngles(state.location.lat, state.location.lon, sat.lon);
+      const azDiff = angleDiff(look.az, state.heading);
+      const elDiff = look.el - state.pitch;
+      const px = Math.max(8, Math.min(92, 50 + azDiff * 1.15));
+      const py = Math.max(12, Math.min(86, 50 - elDiff * 1.2));
+      const aligned = look.visible && Math.abs(azDiff) <= 5 && Math.abs(elDiff) <= 5;
+
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="camera" class="w-5 h-5 text-violet-400"></i> ${t('navAR')}</h2>
+              <p class="text-xs muted">Point your camera toward the sky to locate ${sat.name} (${formatLon(sat.lon)}).</p>
+            </div>
+            <button id="toggleCameraBtn" class="px-3.5 py-1.5 rounded-xl ${state.arCameraActive ? 'bg-rose-600' : 'bg-violet-600 hover:bg-violet-500'} text-white text-xs font-semibold flex items-center gap-1.5">
+              <i data-lucide="${state.arCameraActive ? 'camera-off' : 'camera'}" class="w-4 h-4"></i>
+              ${state.arCameraActive ? 'Stop Camera' : 'Enable Rear Camera'}
+            </button>
+          </div>
+
+          <div class="relative rounded-2xl overflow-hidden border border-sky-500/40 bg-gradient-to-b from-[#040a18] via-[#0c2142] to-[#081322] h-[380px] sm:h-[440px]">
+            <video id="arVideo" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover ${state.arCameraActive ? '' : 'hidden'}"></video>
+            <!-- Synthetic Grid & Sky Horizon -->
+            <div class="absolute inset-0 pointer-events-none" style="background-image: linear-gradient(rgba(56,189,248,0.09) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.09) 1px, transparent 1px); background-size: 40px 40px;"></div>
+            <div class="absolute left-0 right-0 h-16 bg-gradient-to-b from-sky-400/0 via-sky-400/10 to-sky-400/0 ar-sweep pointer-events-none"></div>
+            <div class="absolute left-0 right-0 top-1/2 border-t border-dashed border-sky-300/35 pointer-events-none">
+              <span class="text-[10px] font-mono text-sky-300/80 px-2">HORIZON / TARGET LINE</span>
+            </div>
+
+            <!-- Center Phone Crosshair -->
+            <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full border-2 ${aligned ? 'border-emerald-400' : 'border-white/50'} flex items-center justify-center pointer-events-none">
+              <div class="w-2 h-2 rounded-full ${aligned ? 'bg-emerald-400' : 'bg-amber-400'}"></div>
+            </div>
+
+            <!-- Target Satellite Overlay Reticle -->
+            <div id="arSatMarker" class="absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-100 pointer-events-none" style="left:${px}%; top:${py}%;">
+              <div class="flex flex-col items-center gap-1">
+                <div class="px-2 py-0.5 rounded-full text-[10px] font-bold ${aligned ? 'bg-emerald-500 text-white' : 'bg-sky-500 text-white'} whitespace-nowrap shadow-lg">
+                  ${sat.name} (${formatLon(sat.lon)})
+                </div>
+                <div class="w-11 h-11 rounded-full border-2 ${aligned ? 'border-emerald-400 bg-emerald-500/20' : 'border-sky-400 bg-sky-500/20'} flex items-center justify-center text-white">
+                  <i data-lucide="satellite" class="w-5 h-5"></i>
+                </div>
+                <div class="px-2 py-0.5 rounded bg-black/60 font-mono text-[10px] text-sky-200 whitespace-nowrap">
+                  Az ${look.az}° · El ${look.el}°
+                </div>
+              </div>
+            </div>
+
+            <!-- Bottom HUD Telemetry Bar -->
+            <div class="absolute bottom-3 left-3 right-3 bg-black/65 backdrop-blur border border-white/15 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-white">
+              <div class="font-mono">HDG: <span class="text-amber-300 font-bold">${state.heading}°</span> · TILT: <span class="text-emerald-300 font-bold">${state.pitch}°</span></div>
+              <div class="font-semibold ${aligned ? 'text-emerald-300' : 'text-sky-300'}">${aligned ? '✓ Dish direction aligned!' : `Pan ${azDiff > 0 ? 'Right' : 'Left'} ${Math.abs(azDiff).toFixed(0)}° · Tilt ${elDiff > 0 ? 'Up' : 'Down'} ${Math.abs(elDiff).toFixed(0)}°`}</div>
+            </div>
+          </div>
+
+          <div class="card p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <div class="text-[11px] muted mb-1">Simulate Azimuth Pan (${state.heading}°)</div>
+              <input id="arHeadingSlider" type="range" min="0" max="359" value="${state.heading}" class="w-full" />
+            </div>
+            <div>
+              <div class="text-[11px] muted mb-1">Simulate Elevation Tilt (${state.pitch}°)</div>
+              <input id="arPitchSlider" type="range" min="0" max="90" value="${state.pitch}" class="w-full" />
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- 8.5 RECEIVERS (G-MScreen Modular Integration) ---
+    function renderReceivers() {
+      const adapter = rxRegistry.get(state.receiver.adapterId);
+      const ch = state.channels.find(c => c.num === state.activeChannelNum) || state.channels[0];
+      const sat = state.satellites.find(s => s.id === ch.satId) || getSelectedSat();
+      const tp = state.transponders.find(t => t.id === ch.tpId) || state.transponders[0];
+
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="router" class="w-5 h-5 text-sky-400"></i> ${t('navReceivers')}</h2>
+              <p class="text-xs muted">G-MScreen modular receiver integration over Wi-Fi / LAN.</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold border ${state.receiver.connected ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' : 'bg-rose-500/15 border-rose-500/40 text-rose-300'}">
+              ${state.receiver.connected ? '● Connected (Simulator)' : '○ Disconnected'}
+            </span>
+          </div>
+
+          <div class="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs text-sky-200/90">
+            <strong>Preview note:</strong> This browser preview cannot reach private LAN/local receiver IPs directly. Below is the complete modular receiver adapter layer running against the interactive virtual receiver simulator.
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <!-- Connection & Discovery -->
+            <div class="lg:col-span-5 space-y-3">
+              <div class="card p-4 space-y-3">
+                <h3 class="font-bold text-sm">Connect to Receiver</h3>
+                <div>
+                  <label class="text-[11px] muted">Receiver Protocol Adapter</label>
+                  <select id="rxAdapterSelect" class="mt-1 w-full px-3 py-2 rounded-xl surface-2 text-xs font-semibold">
+                    ${rxRegistry.list().map(a => `<option value="${a.id}" ${a.id === state.receiver.adapterId ? 'selected' : ''} class="text-slate-900">${a.name}</option>`).join('')}
+                  </select>
+                  <div class="text-[10px] muted mt-1">${adapter.protocol} · ${adapter.sampleBrands.join(', ')}</div>
+                </div>
+                <div>
+                  <label class="text-[11px] muted">Receiver IP Address</label>
+                  <input id="rxIpInput" type="text" value="${state.receiver.ip}" placeholder="192.168.1.105" class="mt-1 w-full px-3 py-2 rounded-xl surface-2 font-mono text-xs" />
+                </div>
+                <div class="flex gap-2">
+                  <button id="rxConnectBtn" class="flex-1 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">${state.receiver.connected ? 'Reconnect' : 'Connect'}</button>
+                  <button id="rxDiscoverBtn" class="px-3 py-2 rounded-xl surface-2 text-xs font-semibold flex items-center gap-1.5"><i data-lucide="search" class="w-3.5 h-3.5"></i> Discover</button>
+                </div>
+                ${state.receiver.discovered.length ? `
+                  <div class="pt-2 border-t space-y-1.5" style="border-color: var(--border);">
+                    <div class="text-[11px] muted font-semibold">Discovered LAN Devices (Simulated)</div>
+                    ${state.receiver.discovered.map(d => `
+                      <button data-pick-ip="${d.ip}" data-pick-name="${d.name}" data-pick-adapter="${d.adapter}" class="w-full p-2.5 rounded-xl surface-2 text-left hover:border-sky-400/60 transition flex items-center justify-between text-xs">
+                        <div>
+                          <div class="font-semibold">${d.name}</div>
+                          <div class="text-[10px] muted font-mono">${d.ip} · ${d.protocol}</div>
+                        </div>
+                        <span class="text-sky-400 font-semibold">Use</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+
+              <!-- Modular Adapter Capabilities -->
+              <div class="card p-4 space-y-2">
+                <h3 class="font-bold text-sm">Active Adapter Capabilities</h3>
+                <div class="flex flex-wrap gap-1.5">
+                  ${adapter.capabilities.map(c => `<span class="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-300 text-[11px] font-medium">${c}</span>`).join('')}
+                </div>
+                <button id="rxViewSchemaBtn" class="text-xs text-sky-400 hover:underline font-medium pt-1">View Modular Adapter Interface →</button>
+              </div>
+            </div>
+
+            <!-- Live Channel & Screen Preview -->
+            <div class="lg:col-span-7 space-y-3">
+              <div class="card p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-bold text-sm">Current Channel Telemetry</h3>
+                  <div class="flex gap-1.5">
+                    <button id="rxScreenshotBtn" class="px-2.5 py-1 rounded-lg surface-2 text-[11px] font-semibold flex items-center gap-1"><i data-lucide="camera" class="w-3.5 h-3.5"></i> Screenshot</button>
+                    <button data-goto="remote" class="px-2.5 py-1 rounded-lg bg-sky-600 text-white text-[11px] font-semibold">Remote</button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  <div class="surface-2 p-2.5 rounded-xl"><div class="muted text-[10px]">Channel</div><div class="font-bold truncate">${ch.num}. ${ch.name}</div></div>
+                  <div class="surface-2 p-2.5 rounded-xl"><div class="muted text-[10px]">Satellite</div><div class="font-bold truncate">${sat.name}</div></div>
+                  <div class="surface-2 p-2.5 rounded-xl"><div class="muted text-[10px]">Freq / Pol</div><div class="font-mono font-bold">${tp.freq} ${tp.pol}</div></div>
+                  <div class="surface-2 p-2.5 rounded-xl"><div class="muted text-[10px]">SR / FEC</div><div class="font-mono font-bold">${tp.sr} · ${tp.fec}</div></div>
+                </div>
+                <div class="grid grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <div class="flex justify-between text-[11px] mb-1"><span class="muted">Signal Strength</span><span class="font-mono font-bold">${state.signal.strength}%</span></div>
+                    <div class="h-2.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-sky-500 rounded-full" style="width:${state.signal.strength}%"></div></div>
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-[11px] mb-1"><span class="muted">Signal Quality</span><span class="font-mono font-bold text-emerald-400">${state.signal.quality}%</span></div>
+                    <div class="h-2.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-500 rounded-full" style="width:${state.signal.quality}%"></div></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Channel Switcher List -->
+              <div class="card p-4 space-y-2.5">
+                <h3 class="font-bold text-sm">Receiver Channel List (${state.channels.length})</h3>
+                <div class="max-h-64 overflow-y-auto space-y-1.5 pr-1">
+                  ${state.channels.map(c => `
+                    <button data-switch-ch="${c.num}" class="w-full px-3 py-2 rounded-xl flex items-center justify-between text-xs text-left transition ${c.num === state.activeChannelNum ? 'bg-sky-500/20 border border-sky-400/50' : 'surface-2 hover:border-sky-400/40'}">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="font-mono font-bold w-6 text-sky-400">${String(c.num).padStart(2, '0')}</span>
+                        <div class="min-w-0">
+                          <div class="font-semibold truncate">${c.name}</div>
+                          <div class="text-[10px] muted truncate">${c.program}</div>
+                        </div>
+                      </div>
+                      <span class="px-1.5 py-0.5 rounded bg-black/25 text-[10px] font-mono shrink-0">${c.res} · ${c.enc}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- 8.6 SIGNAL MONITORING ---
+    function renderSignal() {
+      const sat = getSelectedSat();
+      const tp = state.transponders.find(t => t.satId === sat.id) || state.transponders[0];
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="activity" class="w-5 h-5 text-emerald-400"></i> ${t('navSignal')}</h2>
+              <p class="text-xs muted">${sat.name} · ${tp.freq} MHz ${tp.pol} · SR ${tp.sr} · FEC ${tp.fec}</p>
+            </div>
+            <span id="sigLockBadge" class="px-3 py-1 rounded-full text-xs font-bold ${state.signal.locked ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'}">
+              ${state.signal.locked ? '● RF LOCKED' : '○ NO LOCK'}
+            </span>
+          </div>
+
+          <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200/90 flex items-start gap-2">
+            <i data-lucide="shield-alert" class="w-4 h-4 shrink-0 mt-0.5 text-amber-400"></i>
+            <span>${t('rfDisclaimer')}</span>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="card p-4">
+              <div class="text-[11px] muted">Signal Strength</div>
+              <div id="sigStrVal" class="text-3xl font-bold font-mono text-sky-400 tabular mt-1">${state.signal.strength}%</div>
+            </div>
+            <div class="card p-4">
+              <div class="text-[11px] muted">Signal Quality</div>
+              <div id="sigQualVal" class="text-3xl font-bold font-mono text-emerald-400 tabular mt-1">${state.signal.quality}%</div>
+            </div>
+            <div class="card p-4">
+              <div class="text-[11px] muted">SNR / C-N</div>
+              <div id="sigSnrVal" class="text-3xl font-bold font-mono text-amber-400 tabular mt-1">${state.signal.snr} <span class="text-xs">dB</span></div>
+            </div>
+            <div class="card p-4">
+              <div class="text-[11px] muted">BER (Pre-Viterbi)</div>
+              <div id="sigBerVal" class="text-2xl font-bold font-mono text-violet-300 tabular mt-1">${state.signal.ber.toExponential(2)}</div>
+            </div>
+          </div>
+
+          <div class="card p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="font-bold text-sm">Live Signal History</h3>
+              <span class="text-[11px] muted">Updated every 1.5s from receiver telemetry</span>
+            </div>
+            <div class="relative h-72 w-full">
+              <canvas id="signalChartCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function initSignalChart() {
+      const ctx = document.getElementById('signalChartCanvas');
+      if (!ctx || typeof Chart === 'undefined') return;
+      state.signalChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: state.signal.history.map(p => p.t),
+          datasets: [
+            { label: 'Strength (%)', data: state.signal.history.map(p => p.str), borderColor: '#38bdf8', backgroundColor: 'rgba(56,189,248,0.12)', tension: 0.32, fill: true, borderWidth: 2, pointRadius: 1.5 },
+            { label: 'Quality (%)', data: state.signal.history.map(p => p.qual), borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.10)', tension: 0.32, fill: true, borderWidth: 2, pointRadius: 1.5 },
+            { label: 'SNR (dB × 5)', data: state.signal.history.map(p => Number((p.snr * 5).toFixed(1))), borderColor: '#f59e0b', borderDash: [5, 4], tension: 0.32, fill: false, borderWidth: 1.8, pointRadius: 0 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 250 },
+          scales: {
+            y: { min: 0, max: 100, grid: { color: 'rgba(148,163,184,0.12)' }, ticks: { color: '#94a3b8' } },
+            x: { grid: { display: false }, ticks: { color: '#94a3b8', maxTicksLimit: 8 } }
+          },
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
+    function updateSignalChartDom() {
+      const el = (id, txt) => { const n = document.getElementById(id); if (n) n.innerHTML = txt; };
+      el('sigStrVal', `${state.signal.strength}%`);
+      el('sigQualVal', `${state.signal.quality}%`);
+      el('sigSnrVal', `${state.signal.snr} <span class="text-xs">dB</span>`);
+      el('sigBerVal', state.signal.ber.toExponential(2));
+      const badge = document.getElementById('sigLockBadge');
+      if (badge) {
+        badge.className = `px-3 py-1 rounded-full text-xs font-bold ${state.signal.locked ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'}`;
+        badge.textContent = state.signal.locked ? '● RF LOCKED' : '○ NO LOCK';
+      }
+      if (state.signalChart) {
+        state.signalChart.data.labels = state.signal.history.map(p => p.t);
+        state.signalChart.data.datasets[0].data = state.signal.history.map(p => p.str);
+        state.signalChart.data.datasets[1].data = state.signal.history.map(p => p.qual);
+        state.signalChart.data.datasets[2].data = state.signal.history.map(p => Number((p.snr * 5).toFixed(1)));
+        state.signalChart.update('none');
+      }
+    }
+
+    // --- 8.7 VIRTUAL REMOTE CONTROL ---
+    function renderRemote() {
+      const ch = state.channels.find(c => c.num === state.activeChannelNum) || state.channels[0];
+      const layout = state.receiver.remoteLayout;
+      const showNumpad = layout !== 'compact';
+      const showColors = layout === 'enigma2';
+
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="gamepad-2" class="w-5 h-5 text-indigo-400"></i> ${t('navRemote')}</h2>
+              <p class="text-xs muted">Controls connected receiver (${state.receiver.name}).</p>
+            </div>
+            <select id="remoteLayoutSelect" class="px-3 py-1.5 rounded-xl surface-2 text-xs font-semibold">
+              <option value="gmscreen" ${layout === 'gmscreen' ? 'selected' : ''} class="text-slate-900">G-MScreen Classic</option>
+              <option value="enigma2" ${layout === 'enigma2' ? 'selected' : ''} class="text-slate-900">Enigma2 Pro (Color Keys)</option>
+              <option value="compact" ${layout === 'compact' ? 'selected' : ''} class="text-slate-900">Compact Field Mode</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+            <!-- Virtual Remote Shell -->
+            <div class="md:col-span-5 mx-auto w-full max-w-[300px] card p-5 rounded-[2rem] border-2 border-slate-700/70 space-y-4 shadow-2xl">
+              <!-- Power & Mute Row -->
+              <div class="flex items-center justify-between">
+                <button data-rkey="POWER" class="remote-btn w-11 h-11 rounded-full ${state.receiver.power ? 'bg-emerald-600' : 'bg-rose-600'} text-white flex items-center justify-center shadow"><i data-lucide="power" class="w-5 h-5"></i></button>
+                <div class="text-center">
+                  <div class="text-[10px] font-bold tracking-widest uppercase muted">SatLink</div>
+                  <div class="text-[10px] font-mono text-sky-400">${state.receiver.lastCommand}</div>
+                </div>
+                <button data-rkey="MUTE" class="remote-btn w-11 h-11 rounded-full ${state.receiver.muted ? 'bg-amber-600 text-white' : 'surface-2'} flex items-center justify-center"><i data-lucide="${state.receiver.muted ? 'volume-x' : 'volume-2'}" class="w-5 h-5"></i></button>
+              </div>
+
+              ${showNumpad ? `
+              <!-- Numeric Keypad -->
+              <div class="grid grid-cols-3 gap-2">
+                ${[1,2,3,4,5,6,7,8,9].map(n => `<button data-rkey="NUM_${n}" class="remote-btn py-2.5 rounded-xl surface-2 font-mono font-bold text-sm hover:border-sky-400/60">${n}</button>`).join('')}
+                <button data-rkey="FAV" class="remote-btn py-2.5 rounded-xl surface-2 text-xs font-semibold text-amber-400">FAV</button>
+                <button data-rkey="NUM_0" class="remote-btn py-2.5 rounded-xl surface-2 font-mono font-bold text-sm">0</button>
+                <button data-rkey="EPG" class="remote-btn py-2.5 rounded-xl surface-2 text-xs font-semibold text-sky-400">EPG</button>
+              </div>` : ''}
+
+              <!-- Menu / D-Pad / Exit -->
+              <div class="grid grid-cols-3 gap-2 items-center text-xs font-semibold">
+                <button data-rkey="MENU" class="remote-btn py-2 rounded-xl surface-2">MENU</button>
+                <button data-rkey="UP" class="remote-btn py-2.5 rounded-xl bg-slate-700/80 text-white flex justify-center"><i data-lucide="chevron-up" class="w-5 h-5"></i></button>
+                <button data-rkey="EXIT" class="remote-btn py-2 rounded-xl surface-2">EXIT</button>
+
+                <button data-rkey="LEFT" class="remote-btn py-2.5 rounded-xl bg-slate-700/80 text-white flex justify-center"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+                <button data-rkey="OK" class="remote-btn py-3 rounded-full bg-sky-600 hover:bg-sky-500 text-white font-bold shadow">OK</button>
+                <button data-rkey="RIGHT" class="remote-btn py-2.5 rounded-xl bg-slate-700/80 text-white flex justify-center"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
+
+                <button data-rkey="INFO" class="remote-btn py-2 rounded-xl surface-2 text-cyan-400">INFO</button>
+                <button data-rkey="DOWN" class="remote-btn py-2.5 rounded-xl bg-slate-700/80 text-white flex justify-center"><i data-lucide="chevron-down" class="w-5 h-5"></i></button>
+                <button data-rkey="FAV" class="remote-btn py-2 rounded-xl surface-2 text-amber-400">★</button>
+              </div>
+
+              <!-- VOL / CH Rockers -->
+              <div class="grid grid-cols-2 gap-3 pt-1">
+                <div class="surface-2 rounded-2xl p-1.5 flex flex-col items-center gap-1">
+                  <button data-rkey="VOL_UP" class="remote-btn w-full py-2 rounded-xl hover:bg-sky-500/20 font-bold text-sm">+</button>
+                  <span class="text-[10px] font-bold muted">VOL</span>
+                  <button data-rkey="VOL_DOWN" class="remote-btn w-full py-2 rounded-xl hover:bg-sky-500/20 font-bold text-sm">−</button>
+                </div>
+                <div class="surface-2 rounded-2xl p-1.5 flex flex-col items-center gap-1">
+                  <button data-rkey="CH_UP" class="remote-btn w-full py-2 rounded-xl hover:bg-sky-500/20 font-bold text-sm">▲</button>
+                  <span class="text-[10px] font-bold muted">CH</span>
+                  <button data-rkey="CH_DOWN" class="remote-btn w-full py-2 rounded-xl hover:bg-sky-500/20 font-bold text-sm">▼</button>
+                </div>
+              </div>
+
+              ${showColors ? `
+              <div class="grid grid-cols-4 gap-2 pt-1">
+                <button data-rkey="RED" class="remote-btn h-5 rounded-full bg-rose-600" title="Red"></button>
+                <button data-rkey="GREEN" class="remote-btn h-5 rounded-full bg-emerald-600" title="Green"></button>
+                <button data-rkey="YELLOW" class="remote-btn h-5 rounded-full bg-amber-500" title="Yellow"></button>
+                <button data-rkey="BLUE" class="remote-btn h-5 rounded-full bg-blue-600" title="Blue"></button>
+              </div>` : ''}
+            </div>
+
+            <!-- Live Receiver OSD Status Panel -->
+            <div class="md:col-span-7 space-y-3">
+              <div class="card p-5 bg-gradient-to-br from-slate-950 via-[#0b1529] to-blue-950/60 text-white border-sky-500/30 space-y-3">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-mono text-sky-400">VIRTUAL TV OSD</span>
+                  <span class="px-2 py-0.5 rounded bg-white/10">${state.receiver.power ? 'POWER ON' : 'STANDBY'}</span>
+                </div>
+                ${state.receiver.power ? `
+                  <div class="py-4">
+                    <div class="text-xs text-slate-400">Channel ${ch.num} · ${ch.res} · ${ch.enc}</div>
+                    <div class="text-2xl font-bold mt-1">${ch.name}</div>
+                    <div class="text-sm text-sky-300 mt-0.5">Now Playing: ${ch.program}</div>
+                  </div>
+                  <div class="flex items-center justify-between text-xs border-t border-white/10 pt-3">
+                    <span>Volume: <strong class="font-mono">${state.receiver.muted ? 'MUTED' : state.receiver.volume + '%'}</strong></span>
+                    <span>Last Key: <strong class="font-mono text-amber-300">${state.receiver.lastCommand}</strong></span>
+                  </div>
+                ` : `
+                  <div class="py-10 text-center text-slate-400 text-sm">Receiver is in Standby. Press Power on the remote to wake.</div>
+                `}
+              </div>
+
+              <div class="card p-4 space-y-2">
+                <h3 class="font-bold text-sm">Favourite Quick-Jump</h3>
+                <div class="flex flex-wrap gap-2">
+                  ${state.channels.filter(c => c.fav).map(c => `
+                    <button data-switch-ch="${c.num}" class="px-3 py-1.5 rounded-xl surface-2 text-xs font-semibold hover:border-sky-400/60">
+                      ${c.num}. ${c.name}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- 8.8 FREQUENCY SCANNER ---
+    function renderScanner() {
+      const sat = getSelectedSat();
+      const satTps = state.transponders.filter(t => t.satId === sat.id);
+      return `
+        <div class="space-y-4">
+          <div>
+            <h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="radar" class="w-5 h-5 text-amber-400"></i> ${t('navScanner')}</h2>
+            <p class="text-xs muted">Scan stored transponders on ${sat.name} (${satTps.length} TPs ready).</p>
+          </div>
+          <div class="card p-4 space-y-3">
+            <div class="flex flex-wrap gap-2 items-center justify-between">
+              <select id="scanSatSelect" class="px-3 py-2 rounded-xl surface-2 text-xs font-semibold">
+                ${state.satellites.map(s => `<option value="${s.id}" ${s.id === state.selectedSatId ? 'selected' : ''} class="text-slate-900">${s.name} (${formatLon(s.lon)})</option>`).join('')}
+              </select>
+              <button id="startScanBtn" ${state.scanRunning ? 'disabled' : ''} class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="play" class="w-4 h-4"></i> ${state.scanRunning ? `Scanning ${state.scanProgress}%…` : 'Start Transponder Scan'}
+              </button>
+            </div>
+            <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden">
+              <div class="h-full bg-amber-400 transition-all duration-200" style="width:${state.scanProgress}%"></div>
+            </div>
+            <div class="text-xs muted">${state.scanFound.length ? `Discovered ${state.scanFound.length} transponder locks.` : 'Press Start to run a simulated receiver TP scan across stored frequencies.'}</div>
+          </div>
+          ${state.scanFound.length ? `
+            <div class="card p-4 space-y-2">
+              <h3 class="font-bold text-sm">Scan Results</h3>
+              <div class="space-y-1.5 max-h-72 overflow-y-auto">
+                ${state.scanFound.map(r => `
+                  <div class="surface-2 p-2.5 rounded-xl flex items-center justify-between text-xs">
+                    <div class="font-mono font-semibold">${r.freq} ${r.pol} · ${r.sr} · ${r.fec}</div>
+                    <div class="text-emerald-400 truncate max-w-[55%]">${r.channels}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // --- 8.9 SATELLITE & TRANSPONDER DATABASE ---
+    function renderDatabase() {
+      const satQ = state.satSearch.trim().toLowerCase();
+      const filteredSats = state.satellites.filter(s =>
+        !satQ || s.name.toLowerCase().includes(satQ) || s.operator.toLowerCase().includes(satQ) || s.coverage.toLowerCase().includes(satQ) || s.countries.toLowerCase().includes(satQ)
+      );
+
+      const tpQ = state.tpSearch.trim().toLowerCase();
+      const filteredTps = state.transponders.filter(tp => {
+        if (state.tpSatFilter !== 'all' && tp.satId !== state.tpSatFilter) return false;
+        if (state.tpBandFilter !== 'all' && tp.band !== state.tpBandFilter) return false;
+        if (state.tpPolFilter !== 'all' && tp.pol !== state.tpPolFilter) return false;
+        if (state.tpFavOnly && !tp.fav) return false;
+        if (!tpQ) return true;
+        const sat = state.satellites.find(s => s.id === tp.satId);
+        return String(tp.freq).includes(tpQ) || String(tp.sr).includes(tpQ) || (tp.channels || '').toLowerCase().includes(tpQ) || (tp.info || '').toLowerCase().includes(tpQ) || (sat && sat.name.toLowerCase().includes(tpQ));
+      });
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="database" class="w-5 h-5 text-cyan-400"></i> ${t('navDatabase')}</h2>
+              <p class="text-xs muted">Offline SQLite-ready satellite catalog with full Transponder CRUD & import/export.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="addTpBtn" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Add TP</button>
+              <button id="exportJsonBtn" class="px-3 py-1.5 rounded-xl surface-2 text-xs font-semibold">Export JSON</button>
+              <button id="importJsonBtn" class="px-3 py-1.5 rounded-xl surface-2 text-xs font-semibold">Import JSON</button>
+              <button id="exportCsvBtn" class="px-3 py-1.5 rounded-xl surface-2 text-xs font-semibold">CSV</button>
+            </div>
+          </div>
+
+          <!-- Satellites Section -->
+          <div class="card p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-bold text-sm">Satellites (${filteredSats.length})</h3>
+              <input id="satSearchInput" type="text" value="${state.satSearch}" placeholder="Search satellites, operator, country…" class="w-full sm:w-64 px-3 py-1.5 rounded-xl surface-2 text-xs focus:outline-none" />
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">
+              ${filteredSats.map(s => {
+                const look = calcLookAngles(state.location.lat, state.location.lon, s.lon);
+                const isFav = state.favSats.includes(s.id);
+                const tpCount = state.transponders.filter(t => t.satId === s.id).length;
+                return `
+                  <div class="surface-2 p-3 rounded-xl space-y-1.5 ${s.id === state.selectedSatId ? 'border-sky-400/70' : ''}">
+                    <div class="flex items-start justify-between gap-2">
+                      <div>
+                        <div class="font-bold text-xs">${s.name}</div>
+                        <div class="text-[11px] font-mono text-sky-400">${formatLon(s.lon)} · ${s.bands.join('/')}</div>
+                      </div>
+                      <button data-fav-sat="${s.id}" class="text-sm ${isFav ? 'text-amber-400' : 'muted'}">★</button>
+                    </div>
+                    <div class="text-[10px] muted">${s.operator} · ${s.coverage}</div>
+                    <div class="text-[10px] font-mono flex items-center justify-between pt-1">
+                      <span>Az ${look.az}° · El ${look.el}°</span>
+                      <span>${tpCount} TPs</span>
+                    </div>
+                    <button data-select-sat="${s.id}" class="w-full mt-1 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-[11px] font-semibold">Select for Alignment</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Transponders Table -->
+          <div class="card p-4 space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="font-bold text-sm mr-auto">Transponders (${filteredTps.length})</h3>
+              <input id="tpSearchInput" type="text" value="${state.tpSearch}" placeholder="Search freq, SR, channel…" class="w-full sm:w-48 px-3 py-1.5 rounded-xl surface-2 text-xs" />
+              <select id="tpSatFilter" class="px-2.5 py-1.5 rounded-xl surface-2 text-xs">
+                <option value="all" class="text-slate-900">All Satellites</option>
+                ${state.satellites.map(s => `<option value="${s.id}" ${state.tpSatFilter === s.id ? 'selected' : ''} class="text-slate-900">${s.name}</option>`).join('')}
+              </select>
+              <select id="tpBandFilter" class="px-2.5 py-1.5 rounded-xl surface-2 text-xs">
+                <option value="all" class="text-slate-900">All Bands</option>
+                <option value="Ku" ${state.tpBandFilter === 'Ku' ? 'selected' : ''} class="text-slate-900">Ku</option>
+                <option value="C" ${state.tpBandFilter === 'C' ? 'selected' : ''} class="text-slate-900">C</option>
+              </select>
+              <select id="tpPolFilter" class="px-2.5 py-1.5 rounded-xl surface-2 text-xs">
+                <option value="all" class="text-slate-900">All Pol</option>
+                <option value="H" ${state.tpPolFilter === 'H' ? 'selected' : ''} class="text-slate-900">H</option>
+                <option value="V" ${state.tpPolFilter === 'V' ? 'selected' : ''} class="text-slate-900">V</option>
+                <option value="L" ${state.tpPolFilter === 'L' ? 'selected' : ''} class="text-slate-900">L</option>
+                <option value="R" ${state.tpPolFilter === 'R' ? 'selected' : ''} class="text-slate-900">R</option>
+              </select>
+              <button id="tpFavToggle" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border ${state.tpFavOnly ? 'bg-amber-500/20 border-amber-400/50 text-amber-300' : 'surface-2'}">★ Favs</button>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left">
+                <thead class="border-b muted" style="border-color: var(--border);">
+                  <tr>
+                    <th class="py-2 pr-2">★</th>
+                    <th class="py-2 pr-3">Satellite</th>
+                    <th class="py-2 pr-3">Frequency</th>
+                    <th class="py-2 pr-3">SR / FEC</th>
+                    <th class="py-2 pr-3">Std / Mod</th>
+                    <th class="py-2 pr-3">Channels / Info</th>
+                    <th class="py-2 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y" style="border-color: var(--border);">
+                  ${filteredTps.map(tp => {
+                    const sat = state.satellites.find(s => s.id === tp.satId);
+                    return `
+                      <tr class="hover:bg-sky-500/5">
+                        <td class="py-2 pr-2"><button data-fav-tp="${tp.id}" class="${tp.fav ? 'text-amber-400' : 'muted'}">★</button></td>
+                        <td class="py-2 pr-3 font-medium whitespace-nowrap">${sat ? sat.name : tp.satId}</td>
+                        <td class="py-2 pr-3 font-mono font-bold text-sky-400 whitespace-nowrap">${tp.freq} ${tp.pol}</td>
+                        <td class="py-2 pr-3 font-mono whitespace-nowrap">${tp.sr} · ${tp.fec}</td>
+                        <td class="py-2 pr-3 whitespace-nowrap">${tp.std} / ${tp.mod}</td>
+                        <td class="py-2 pr-3 max-w-xs truncate muted">${tp.channels || tp.info || '-'}</td>
+                        <td class="py-2 text-right whitespace-nowrap">
+                          <button data-edit-tp="${tp.id}" class="px-2 py-1 rounded surface-2 text-[10px] mr-1">Edit</button>
+                          <button data-del-tp="${tp.id}" class="px-2 py-1 rounded bg-rose-500/15 text-rose-400 text-[10px]">Del</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- 8.10 CHANNEL INFO ---
+    function renderChannels() {
+      return `
+        <div class="space-y-4">
+          <div>
+            <h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="tv" class="w-5 h-5 text-rose-400"></i> ${t('navChannels')}</h2>
+            <p class="text-xs muted">Detailed channel metadata synced from receiver database.</p>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            ${state.channels.map(c => {
+              const sat = state.satellites.find(s => s.id === c.satId);
+              const tp = state.transponders.find(t => t.id === c.tpId);
+              return `
+                <div class="card p-4 space-y-2 ${c.num === state.activeChannelNum ? 'border-sky-400/70' : ''}">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <div class="font-bold text-sm">CH ${c.num} · ${c.name}</div>
+                      <div class="text-xs text-sky-400">${c.program}</div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${c.enc === 'FTA' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${c.enc}</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-1.5 text-[11px] font-mono muted">
+                    <div>Sat: ${sat ? sat.name : '-'}</div>
+                    <div>TP: ${tp ? `${tp.freq} ${tp.pol} ${tp.sr}` : '-'}</div>
+                    <div>Res: ${c.res}</div>
+                    <div>VPID/APID: ${c.vpid} / ${c.apid}</div>
+                  </div>
+                  <button data-switch-ch="${c.num}" class="w-full py-1.5 rounded-xl surface-2 text-xs font-semibold hover:border-sky-400/60">Tune Channel</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // --- 8.11 INSTALLATION TOOLS ---
+    function renderTools() {
+      return `
+        <div class="space-y-4">
+          <div>
+            <h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="wrench" class="w-5 h-5 text-slate-300"></i> ${t('navTools')}</h2>
+            <p class="text-xs muted">Calculators for LNB IF frequency, cable attenuation, saved sites & installation history.</p>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="card p-4 space-y-3">
+              <h3 class="font-bold text-sm">LNB IF Frequency & 22 kHz Calculator</h3>
+              <div class="grid grid-cols-2 gap-2.5 text-xs">
+                <div>
+                  <label class="muted">Downlink Freq (MHz)</label>
+                  <input id="calcFreq" type="number" value="11766" class="mt-1 w-full px-3 py-1.5 rounded-xl surface-2 font-mono" />
+                </div>
+                <div>
+                  <label class="muted">LNB Type</label>
+                  <select id="calcLnb" class="mt-1 w-full px-3 py-1.5 rounded-xl surface-2">
+                    <option value="universal" class="text-slate-900">Universal Ku (9750/10600)</option>
+                    <option value="cband" class="text-slate-900">C-Band (5150)</option>
+                  </select>
+                </div>
+              </div>
+              <div id="calcResult" class="surface-2 p-3 rounded-xl font-mono text-xs space-y-1">
+                <div>IF Output: <strong class="text-sky-400">1166 MHz</strong></div>
+                <div>22 kHz Tone: <strong class="text-emerald-400">ON (High Band)</strong></div>
+              </div>
+            </div>
+
+            <div class="card p-4 space-y-3">
+              <h3 class="font-bold text-sm">RG6 Coaxial Cable Loss Estimator</h3>
+              <div class="grid grid-cols-2 gap-2.5 text-xs">
+                <div>
+                  <label class="muted">Cable Length (meters)</label>
+                  <input id="cableLen" type="number" value="30" class="mt-1 w-full px-3 py-1.5 rounded-xl surface-2 font-mono" />
+                </div>
+                <div>
+                  <label class="muted">IF Frequency (MHz)</label>
+                  <input id="cableFreq" type="number" value="1500" class="mt-1 w-full px-3 py-1.5 rounded-xl surface-2 font-mono" />
+                </div>
+              </div>
+              <div id="cableResult" class="surface-2 p-3 rounded-xl font-mono text-xs">
+                Est. Attenuation: <strong class="text-amber-400">~7.8 dB</strong> (use inline amp above 12 dB loss).
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="card p-4 space-y-2.5">
+              <h3 class="font-bold text-sm">Saved Installation Locations (${state.savedLocations.length})</h3>
+              ${state.savedLocations.map(l => {
+                const sat = state.satellites.find(s => s.id === l.satId);
+                return `
+                  <div class="surface-2 p-3 rounded-xl text-xs flex items-center justify-between gap-2">
+                    <div>
+                      <div class="font-semibold">${l.name}</div>
+                      <div class="muted font-mono">${l.lat}°, ${l.lon}° · ${sat ? sat.name : l.satId} · ${l.dishCm}cm</div>
+                    </div>
+                    <button data-load-site="${l.id}" class="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 font-semibold">Load</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="card p-4 space-y-2.5">
+              <h3 class="font-bold text-sm">Installation History (${state.history.length})</h3>
+              ${state.history.length ? state.history.slice(0, 6).map(h => `
+                <div class="surface-2 p-3 rounded-xl text-xs">
+                  <div class="font-semibold">${h.satName} @ ${h.location}</div>
+                  <div class="muted font-mono">${h.date} · Az ${h.az}° · El ${h.el}° · Skew ${h.skew}°</div>
+                </div>
+              `).join('') : '<div class="text-xs muted py-4 text-center">No logged installations yet. Log one from Dish Alignment Assistant.</div>'}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- 8.12 SETTINGS ---
+    function renderSettings() {
+      return `
+        <div class="space-y-4 max-w-2xl">
+          <div>
+            <h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="settings" class="w-5 h-5 text-sky-400"></i> ${t('navSettings')}</h2>
+            <p class="text-xs muted">Theme, language, Installer Mode, offline database updates & local storage.</p>
+          </div>
+          <div class="card p-4 divide-y" style="border-color: var(--border);">
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div><div class="font-semibold text-sm">Appearance Theme</div><div class="text-xs muted">Switch between Dark Field Mode and Light Mode</div></div>
+              <button id="setThemeBtn" class="px-3.5 py-1.5 rounded-xl surface-2 text-xs font-semibold capitalize">${state.theme} Mode</button>
+            </div>
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div><div class="font-semibold text-sm">Language / Lugha</div><div class="text-xs muted">English or Kiswahili interface</div></div>
+              <select id="setLangSelect" class="px-3 py-1.5 rounded-xl surface-2 text-xs font-semibold">
+                <option value="en" ${state.lang === 'en' ? 'selected' : ''} class="text-slate-900">English</option>
+                <option value="sw" ${state.lang === 'sw' ? 'selected' : ''} class="text-slate-900">Kiswahili</option>
+              </select>
+            </div>
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div><div class="font-semibold text-sm">Installer Mode (PRO)</div><div class="text-xs muted">Show technical RF badges & advanced defaults</div></div>
+              <button id="setInstallerBtn" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold ${state.installerMode ? 'bg-amber-500 text-slate-950' : 'surface-2'}">${state.installerMode ? 'Enabled' : 'Disabled'}</button>
+            </div>
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div><div class="font-semibold text-sm">Offline Satellite Database</div><div class="text-xs muted">${state.satellites.length} satellites · ${state.transponders.length} transponders stored locally</div></div>
+              <button id="checkDbUpdateBtn" class="px-3.5 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-semibold">Check Updates</button>
+            </div>
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div><div class="font-semibold text-sm text-rose-400">Reset Local Database</div><div class="text-xs muted">Restore default satellites, transponders, and settings</div></div>
+              <button id="resetDbBtn" class="px-3.5 py-1.5 rounded-xl bg-rose-500/15 text-rose-400 text-xs font-semibold">Reset</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 9. EVENT BINDINGS
+    // =========================================================================
+    function bindViewHandlers() {
+      document.querySelectorAll('[data-goto]').forEach(btn => {
+        btn.addEventListener('click', () => navigate(btn.getAttribute('data-goto')));
+      });
+
+      // Dashboard
+      const dashSat = document.getElementById('dashSatSelect');
+      if (dashSat) dashSat.addEventListener('change', e => { state.selectedSatId = e.target.value; persistState(); render(); });
+      const dashGps = document.getElementById('dashGpsBtn');
+      if (dashGps) dashGps.addEventListener('click', requestGps);
+
+      // Finder
+      const fSat = document.getElementById('finderSatSelect');
+      if (fSat) fSat.addEventListener('change', e => { state.selectedSatId = e.target.value; persistState(); render(); });
+      const fPre = document.getElementById('finderPresetSelect');
+      if (fPre) fPre.addEventListener('change', e => {
+        const p = PRESET_LOCATIONS.find(x => x.name === e.target.value);
+        if (p) { state.location = { ...p }; persistState(); render(); toast(`Location set to ${p.name}`, 'info'); }
+      });
+      const applyLoc = document.getElementById('applyLocBtn');
+      if (applyLoc) applyLoc.addEventListener('click', () => {
+        const lat = parseFloat(document.getElementById('locLatInput').value);
+        const lon = parseFloat(document.getElementById('locLonInput').value);
+        if (isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+          toast('Enter valid latitude (-90..90) and longitude (-180..180).', 'error'); return;
+        }
+        state.location = { name: `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`, lat, lon };
+        persistState(); render(); toast('Coordinates updated!', 'success');
+      });
+      const gpsBtn = document.getElementById('gpsFixBtn');
+      if (gpsBtn) gpsBtn.addEventListener('click', requestGps);
+      const fAudio = document.getElementById('finderAudioBtn');
+      if (fAudio) fAudio.addEventListener('click', toggleAudioGuidance);
+      const fSensor = document.getElementById('finderSensorBtn');
+      if (fSensor) fSensor.addEventListener('click', enableLiveSensors);
+      const hSlider = document.getElementById('headingSlider');
+      if (hSlider) hSlider.addEventListener('input', e => { state.heading = Number(e.target.value); renderLiveAngleMetrics(); });
+      const pSlider = document.getElementById('pitchSlider');
+      if (pSlider) pSlider.addEventListener('input', e => { state.pitch = Number(e.target.value); renderLiveAngleMetrics(); });
+      const snapBtn = document.getElementById('snapTargetBtn');
+      if (snapBtn) snapBtn.addEventListener('click', () => {
+        const look = calcLookAngles(state.location.lat, state.location.lon, getSelectedSat().lon);
+        state.heading = Math.round(look.az);
+        state.pitch = Math.max(0, Math.min(90, Math.round(look.el)));
+        render();
+      });
+      const saveSite = document.getElementById('saveSiteBtn');
+      if (saveSite) saveSite.addEventListener('click', () => {
+        const sat = getSelectedSat();
+        state.savedLocations.unshift({ id: 'loc_' + Date.now(), name: state.location.name, lat: state.location.lat, lon: state.location.lon, satId: sat.id, dishCm: sat.dishCm });
+        persistState(); toast('Site saved to Installation Tools!', 'success');
+      });
+
+      // Alignment
+      const aAudio = document.getElementById('alignAudioBtn');
+      if (aAudio) aAudio.addEventListener('click', toggleAudioGuidance);
+      const aH = document.getElementById('alignHeadingSlider');
+      if (aH) aH.addEventListener('input', e => { state.heading = Number(e.target.value); renderLiveAngleMetrics(); });
+      const aP = document.getElementById('alignPitchSlider');
+      if (aP) aP.addEventListener('input', e => { state.pitch = Number(e.target.value); renderLiveAngleMetrics(); });
+      const aSnap = document.getElementById('alignSnapBtn');
+      if (aSnap) aSnap.addEventListener('click', () => {
+        const look = calcLookAngles(state.location.lat, state.location.lon, getSelectedSat().lon);
+        state.heading = Math.round(look.az);
+        state.pitch = Math.max(0, Math.min(90, Math.round(look.el)));
+        render();
+      });
+      const logInst = document.getElementById('logInstallBtn');
+      if (logInst) logInst.addEventListener('click', () => {
+        const sat = getSelectedSat();
+        const look = calcLookAngles(state.location.lat, state.location.lon, sat.lon);
+        state.history.unshift({ satName: sat.name, location: state.location.name, az: look.az, el: look.el, skew: look.skew, date: new Date().toLocaleDateString() });
+        persistState(); toast('Alignment logged to Installation History!', 'success');
+      });
+
+      // AR Camera
+      const camBtn = document.getElementById('toggleCameraBtn');
+      if (camBtn) camBtn.addEventListener('click', async () => {
+        if (state.arCameraActive) { stopArCamera(); render(); return; }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          toast('Camera API unavailable in this preview — using synthetic sky HUD.', 'warn'); return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          state.arStream = stream;
+          state.arCameraActive = true;
+          render();
+          const vid = document.getElementById('arVideo');
+          if (vid) vid.srcObject = stream;
+          toast('Rear camera AR feed enabled!', 'success');
+        } catch (err) {
+          toast('Camera access blocked — continuing with synthetic AR sky HUD.', 'warn');
+        }
+      });
+      const arH = document.getElementById('arHeadingSlider');
+      if (arH) arH.addEventListener('input', e => { state.heading = Number(e.target.value); renderLiveAngleMetrics(); });
+      const arP = document.getElementById('arPitchSlider');
+      if (arP) arP.addEventListener('input', e => { state.pitch = Number(e.target.value); renderLiveAngleMetrics(); });
+
+      // Receivers
+      const rxAd = document.getElementById('rxAdapterSelect');
+      if (rxAd) rxAd.addEventListener('change', e => { state.receiver.adapterId = e.target.value; persistState(); render(); });
+      const rxConn = document.getElementById('rxConnectBtn');
+      if (rxConn) rxConn.addEventListener('click', () => {
+        const ip = document.getElementById('rxIpInput').value.trim();
+        if (!ip) { toast('Enter a receiver IP address.', 'warn'); return; }
+        state.receiver.ip = ip;
+        state.receiver.connected = true;
+        state.receiver.mode = 'demo';
+        state.receiver.name = `${rxRegistry.get(state.receiver.adapterId).name} (Sim @ ${ip})`;
+        persistState(); render();
+        toast(`Connected in simulator mode to ${ip}`, 'success');
+      });
+      const rxDisc = document.getElementById('rxDiscoverBtn');
+      if (rxDisc) rxDisc.addEventListener('click', () => {
+        state.receiver.discovered = [
+          { name: 'Living Room HD Box', ip: '192.168.1.105', protocol: 'G-MScreen TCP/20000', adapter: 'gmscreen_gx' },
+          { name: 'Octagon SF8008 4K', ip: '192.168.1.118', protocol: 'Enigma2 OpenWebif', adapter: 'enigma2_openwebif' },
+          { name: 'Office Sunplus Tuner', ip: '192.168.1.142', protocol: 'Sunplus REST API', adapter: 'sunplus_rest' }
+        ];
+        render();
+        toast('Found 3 simulated receivers on LAN', 'info');
+      });
+      document.querySelectorAll('[data-pick-ip]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.receiver.ip = btn.getAttribute('data-pick-ip');
+          state.receiver.adapterId = btn.getAttribute('data-pick-adapter');
+          state.receiver.name = `${btn.getAttribute('data-pick-name')} (Sim)`;
+          state.receiver.connected = true;
+          persistState(); render();
+          toast(`Switched to ${state.receiver.ip} (simulator)`, 'success');
+        });
+      });
+      const rxSchema = document.getElementById('rxViewSchemaBtn');
+      if (rxSchema) rxSchema.addEventListener('click', () => {
+        openModal('Modular Receiver Adapter Interface', `
+          <pre class="p-3 rounded-xl bg-slate-950 text-sky-300 text-[11px] font-mono overflow-x-auto leading-relaxed">interface ReceiverAdapter {
+  id: string;
+  discover(subnet: string): Promise&lt;Device[]&gt;;
+  connect(ip: string, port?: number): Promise&lt;Session&gt;;
+  getStatus(): Promise&lt;{ sat, freq, pol, sr, fec, snr, ber, lock }&gt;;
+  getChannels(): Promise&lt;Channel[]&gt;;
+  switchChannel(channelId: number): Promise&lt;void&gt;;
+  sendKey(keyCode: RemoteKey): Promise&lt;void&gt;;
+  captureScreenshot(): Promise&lt;Blob | null&gt;;
+}</pre>
+          <p class="text-xs muted mt-2">Drop in new adapters for additional receiver brands without modifying core SatLink Pro screens.</p>
+        `);
+      });
+      const rxShot = document.getElementById('rxScreenshotBtn');
+      if (rxShot) rxShot.addEventListener('click', () => {
+        const ch = state.channels.find(c => c.num === state.activeChannelNum) || state.channels[0];
+        openModal('Receiver Screenshot Preview (Simulated)', `
+          <div class="rounded-xl bg-gradient-to-br from-blue-950 via-slate-900 to-cyan-950 border border-sky-500/30 p-8 text-center text-white space-y-2">
+            <div class="text-xs font-mono text-sky-300">FRAME CAPTURE · ${ch.res} · ${new Date().toLocaleTimeString()}</div>
+            <div class="text-2xl font-bold">${ch.name}</div>
+            <div class="text-sm text-slate-300">${ch.program}</div>
+            <div class="text-[11px] font-mono text-emerald-300 pt-2">SNR ${state.signal.snr} dB · Strength ${state.signal.strength}% · Quality ${state.signal.quality}%</div>
+          </div>
+          <p class="text-[11px] muted mt-2">Live screenshots require a compatible Enigma2/G-MScreen receiver on the same local Wi-Fi network.</p>
+        `);
+      });
+
+      // Channel switching (shared)
+      document.querySelectorAll('[data-switch-ch]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const num = Number(btn.getAttribute('data-switch-ch'));
+          state.activeChannelNum = num;
+          const ch = state.channels.find(c => c.num === num);
+          state.receiver.lastCommand = `CH ${num}`;
+          if (ch) toast(`Tuned to CH ${num}: ${ch.name}`, 'success');
+          render();
+        });
+      });
+
+      // Remote Control
+      const rLayout = document.getElementById('remoteLayoutSelect');
+      if (rLayout) rLayout.addEventListener('change', e => { state.receiver.remoteLayout = e.target.value; persistState(); render(); });
+      document.querySelectorAll('[data-rkey]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const k = btn.getAttribute('data-rkey');
+          state.receiver.lastCommand = k;
+          if (k === 'POWER') state.receiver.power = !state.receiver.power;
+          else if (k === 'MUTE') state.receiver.muted = !state.receiver.muted;
+          else if (k === 'VOL_UP') { state.receiver.muted = false; state.receiver.volume = Math.min(100, state.receiver.volume + 5); }
+          else if (k === 'VOL_DOWN') { state.receiver.volume = Math.max(0, state.receiver.volume - 5); }
+          else if (k === 'CH_UP' || k === 'UP') {
+            const idx = state.channels.findIndex(c => c.num === state.activeChannelNum);
+            state.activeChannelNum = state.channels[(idx + 1) % state.channels.length].num;
+          } else if (k === 'CH_DOWN' || k === 'DOWN') {
+            const idx = state.channels.findIndex(c => c.num === state.activeChannelNum);
+            state.activeChannelNum = state.channels[(idx - 1 + state.channels.length) % state.channels.length].num;
+          } else if (k.startsWith('NUM_')) {
+            const d = Number(k.replace('NUM_', ''));
+            const match = state.channels.find(c => c.num === d) || state.channels.find(c => c.num === 10 && d === 0);
+            if (match) state.activeChannelNum = match.num;
+          }
+          render();
+        });
+      });
+
+      // Scanner
+      const scSat = document.getElementById('scanSatSelect');
+      if (scSat) scSat.addEventListener('change', e => { state.selectedSatId = e.target.value; state.scanFound = []; state.scanProgress = 0; persistState(); render(); });
+      const scBtn = document.getElementById('startScanBtn');
+      if (scBtn) scBtn.addEventListener('click', () => {
+        const satTps = state.transponders.filter(t => t.satId === state.selectedSatId);
+        if (!satTps.length) { toast('No transponders stored for this satellite.', 'warn'); return; }
+        state.scanRunning = true; state.scanProgress = 0; state.scanFound = []; render();
+        let i = 0;
+        const timer = setInterval(() => {
+          if (i >= satTps.length) {
+            clearInterval(timer);
+            state.scanRunning = false;
+            state.scanProgress = 100;
+            toast(`Scan complete! Locked ${state.scanFound.length} transponders.`, 'success');
+            render();
+            return;
+          }
+          state.scanFound.push(satTps[i]);
+          i++;
+          state.scanProgress = Math.round((i / satTps.length) * 100);
+          render();
+        }, 380);
+      });
+
+      // Database
+      const sInput = document.getElementById('satSearchInput');
+      if (sInput) sInput.addEventListener('input', e => { state.satSearch = e.target.value; render(); document.getElementById('satSearchInput').focus(); });
+      const tpSearch = document.getElementById('tpSearchInput');
+      if (tpSearch) tpSearch.addEventListener('input', e => { state.tpSearch = e.target.value; render(); document.getElementById('tpSearchInput').focus(); });
+      const tpSatF = document.getElementById('tpSatFilter');
+      if (tpSatF) tpSatF.addEventListener('change', e => { state.tpSatFilter = e.target.value; render(); });
+      const tpBandF = document.getElementById('tpBandFilter');
+      if (tpBandF) tpBandF.addEventListener('change', e => { state.tpBandFilter = e.target.value; render(); });
+      const tpPolF = document.getElementById('tpPolFilter');
+      if (tpPolF) tpPolF.addEventListener('change', e => { state.tpPolFilter = e.target.value; render(); });
+      const tpFavT = document.getElementById('tpFavToggle');
+      if (tpFavT) tpFavT.addEventListener('click', () => { state.tpFavOnly = !state.tpFavOnly; render(); });
+
+      document.querySelectorAll('[data-select-sat]').forEach(btn => {
+        btn.addEventListener('click', () => { state.selectedSatId = btn.getAttribute('data-select-sat'); persistState(); navigate('finder'); toast(`Selected ${getSelectedSat().name}`, 'info'); });
+      });
+      document.querySelectorAll('[data-fav-sat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-fav-sat');
+          if (state.favSats.includes(id)) state.favSats = state.favSats.filter(x => x !== id);
+          else state.favSats.push(id);
+          persistState(); render();
+        });
+      });
+      document.querySelectorAll('[data-fav-tp]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-fav-tp');
+          const tp = state.transponders.find(x => x.id === id);
+          if (tp) tp.fav = !tp.fav;
+          persistState(); render();
+        });
+      });
+      document.querySelectorAll('[data-del-tp]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-del-tp');
+          state.transponders = state.transponders.filter(x => x.id !== id);
+          persistState(); render(); toast('Transponder removed', 'info');
+        });
+      });
+      document.querySelectorAll('[data-edit-tp]').forEach(btn => {
+        btn.addEventListener('click', () => openTpFormModal(state.transponders.find(x => x.id === btn.getAttribute('data-edit-tp'))));
+      });
+      const addTpBtn = document.getElementById('addTpBtn');
+      if (addTpBtn) addTpBtn.addEventListener('click', () => openTpFormModal(null));
+
+      const expJson = document.getElementById('exportJsonBtn');
+      if (expJson) expJson.addEventListener('click', () => downloadFile('satlink_transponders.json', JSON.stringify(state.transponders, null, 2), 'application/json'));
+      const expCsv = document.getElementById('exportCsvBtn');
+      if (expCsv) expCsv.addEventListener('click', () => {
+        const hdr = 'satId,freq,pol,sr,fec,mod,std,band,channels\n';
+        const rows = state.transponders.map(t => `${t.satId},${t.freq},${t.pol},${t.sr},${t.fec},${t.mod},${t.std},${t.band},"${(t.channels || '').replace(/"/g, '""')}"`).join('\n');
+        downloadFile('satlink_transponders.csv', hdr + rows, 'text/csv');
+      });
+      const impJson = document.getElementById('importJsonBtn');
+      if (impJson) impJson.addEventListener('click', () => {
+        openModal('Import Transponder JSON', `
+          <textarea id="importJsonArea" rows="6" placeholder='[{"satId":"eut7","freq":11000,"pol":"H","sr":30000,"fec":"3/4","mod":"8PSK","std":"DVB-S2","band":"Ku","channels":"Sample"}]' class="w-full p-2.5 rounded-xl surface-2 font-mono text-xs"></textarea>
+          <button id="confirmImportBtn" class="mt-3 w-full py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold">Import Entries</button>
+        `);
+        document.getElementById('confirmImportBtn').addEventListener('click', () => {
+          try {
+            const arr = JSON.parse(document.getElementById('importJsonArea').value);
+            if (!Array.isArray(arr)) throw new Error('Must be JSON array');
+            arr.forEach(item => {
+              state.transponders.unshift({
+                id: 'tp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                satId: item.satId || state.selectedSatId,
+                freq: Number(item.freq) || 11766,
+                pol: item.pol || 'H',
+                sr: Number(item.sr) || 27500,
+                fec: item.fec || '3/4',
+                mod: item.mod || 'QPSK',
+                std: item.std || 'DVB-S',
+                band: item.band || 'Ku',
+                channels: item.channels || 'Imported TP',
+                fav: Boolean(item.fav)
+              });
+            });
+            persistState(); closeModal(); render(); toast(`Imported ${arr.length} transponders!`, 'success');
+          } catch (e) { toast('Invalid JSON format.', 'error'); }
+        });
+      });
+
+      // Tools calculators
+      const updateIfCalc = () => {
+        const f = Number(document.getElementById('calcFreq')?.value || 0);
+        const type = document.getElementById('calcLnb')?.value || 'universal';
+        const out = document.getElementById('calcResult');
+        if (!out) return;
+        if (type === 'cband') {
+          out.innerHTML = `<div>IF Output: <strong class="text-sky-400">${Math.abs(5150 - f)} MHz</strong></div><div>22 kHz Tone: <strong class="text-amber-400">OFF (C-Band 5150)</strong></div>`;
+        } else {
+          const high = f >= 11700;
+          const lo = high ? 10600 : 9750;
+          out.innerHTML = `<div>IF Output: <strong class="text-sky-400">${Math.abs(f - lo)} MHz</strong></div><div>22 kHz Tone: <strong class="text-emerald-400">${high ? 'ON (High Band · LO 10600)' : 'OFF (Low Band · LO 9750)'}</strong></div>`;
+        }
+      };
+      ['calcFreq', 'calcLnb'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('input', updateIfCalc); });
+
+      const updateCable = () => {
+        const len = Number(document.getElementById('cableLen')?.value || 0);
+        const f = Number(document.getElementById('cableFreq')?.value || 1500);
+        const lossPer100m = 18 + (f / 1000) * 5.3;
+        const loss = ((len / 100) * lossPer100m).toFixed(1);
+        const out = document.getElementById('cableResult');
+        if (out) out.innerHTML = `Est. Attenuation: <strong class="text-amber-400">~${loss} dB</strong> ${Number(loss) > 12 ? '(recommend inline amplifier)' : '(within normal range)'}.`;
+      };
+      ['cableLen', 'cableFreq'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('input', updateCable); });
+
+      document.querySelectorAll('[data-load-site]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const l = state.savedLocations.find(x => x.id === btn.getAttribute('data-load-site'));
+          if (l) { state.location = { name: l.name, lat: l.lat, lon: l.lon }; state.selectedSatId = l.satId; persistState(); navigate('finder'); toast(`Loaded ${l.name}`, 'success'); }
+        });
+      });
+
+      // Settings
+      const setTheme = document.getElementById('setThemeBtn');
+      if (setTheme) setTheme.addEventListener('click', () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; applyTheme(); persistState(); render(); });
+      const setLang = document.getElementById('setLangSelect');
+      if (setLang) setLang.addEventListener('change', e => { state.lang = e.target.value; persistState(); render(); });
+      const setInst = document.getElementById('setInstallerBtn');
+      if (setInst) setInst.addEventListener('click', () => { state.installerMode = !state.installerMode; persistState(); render(); });
+      const chkUpd = document.getElementById('checkDbUpdateBtn');
+      if (chkUpd) chkUpd.addEventListener('click', () => toast('Offline satellite DB is up to date (2026.12).', 'success'));
+      const rstDb = document.getElementById('resetDbBtn');
+      if (rstDb) rstDb.addEventListener('click', () => {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+        state.transponders = [...DEFAULT_TRANSPONDERS];
+        state.history = [];
+        state.location = { name: 'Kanyakwar, Kisumu, KE', lat: -0.0917, lon: 34.7680 };
+        render(); toast('Local database restored to defaults.', 'info');
+      });
+    }
+
+    function openTpFormModal(existing) {
+      const isEdit = Boolean(existing);
+      openModal(isEdit ? 'Edit Transponder' : 'Add Transponder', `
+        <form id="tpForm" class="space-y-3 text-xs">
+          <div>
+            <label class="muted">Satellite</label>
+            <select name="satId" class="mt-1 w-full px-3 py-2 rounded-xl surface-2">
+              ${state.satellites.map(s => `<option value="${s.id}" ${(existing ? existing.satId : state.selectedSatId) === s.id ? 'selected' : ''} class="text-slate-900">${s.name} (${formatLon(s.lon)})</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="muted">Frequency (MHz)</label><input name="freq" type="number" required value="${existing ? existing.freq : ''}" placeholder="11766" class="mt-1 w-full px-3 py-2 rounded-xl surface-2 font-mono" /></div>
+            <div><label class="muted">Symbol Rate (kS/s)</label><input name="sr" type="number" required value="${existing ? existing.sr : '27500'}" class="mt-1 w-full px-3 py-2 rounded-xl surface-2 font-mono" /></div>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div><label class="muted">Polarization</label><select name="pol" class="mt-1 w-full px-2 py-2 rounded-xl surface-2">${['H','V','L','R'].map(p => `<option ${existing && existing.pol === p ? 'selected' : ''} class="text-slate-900">${p}</option>`).join('')}</select></div>
+            <div><label class="muted">FEC</label><select name="fec" class="mt-1 w-full px-2 py-2 rounded-xl surface-2">${['2/3','3/4','3/5','5/6','7/8','Auto'].map(f => `<option ${existing && existing.fec === f ? 'selected' : ''} class="text-slate-900">${f}</option>`).join('')}</select></div>
+            <div><label class="muted">Band</label><select name="band" class="mt-1 w-full px-2 py-2 rounded-xl surface-2">${['Ku','C','Ka'].map(b => `<option ${existing && existing.band === b ? 'selected' : ''} class="text-slate-900">${b}</option>`).join('')}</select></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="muted">Standard</label><select name="std" class="mt-1 w-full px-2 py-2 rounded-xl surface-2">${['DVB-S','DVB-S2','DVB-S2X'].map(s => `<option ${existing && existing.std === s ? 'selected' : ''} class="text-slate-900">${s}</option>`).join('')}</select></div>
+            <div><label class="muted">Modulation</label><select name="mod" class="mt-1 w-full px-2 py-2 rounded-xl surface-2">${['QPSK','8PSK','16APSK','32APSK'].map(m => `<option ${existing && existing.mod === m ? 'selected' : ''} class="text-slate-900">${m}</option>`).join('')}</select></div>
+          </div>
+          <div><label class="muted">Channel Names / Notes</label><input name="channels" type="text" value="${existing ? (existing.channels || '') : ''}" placeholder="e.g. BBC News, Local FTA" class="mt-1 w-full px-3 py-2 rounded-xl surface-2" /></div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold">${isEdit ? 'Save Changes' : 'Add Transponder'}</button>
+        </form>
+      `);
+      document.getElementById('tpForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const obj = {
+          id: isEdit ? existing.id : 'tp_' + Date.now(),
+          satId: fd.get('satId'),
+          freq: Number(fd.get('freq')),
+          sr: Number(fd.get('sr')),
+          pol: fd.get('pol'),
+          fec: fd.get('fec'),
+          band: fd.get('band'),
+          std: fd.get('std'),
+          mod: fd.get('mod'),
+          channels: fd.get('channels'),
+          info: isEdit ? existing.info : 'Custom Entry',
+          fav: isEdit ? existing.fav : false
+        };
+        if (isEdit) {
+          state.transponders = state.transponders.map(t => t.id === existing.id ? obj : t);
+          toast('Transponder updated!', 'success');
+        } else {
+          state.transponders.unshift(obj);
+          toast('Transponder added!', 'success');
+        }
+        persistState(); closeModal(); render();
+      });
+    }
+
+    function downloadFile(name, content, mime) {
+      try {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        toast(`Exported ${name}`, 'success');
+      } catch (e) { toast('Export failed in this preview.', 'warn'); }
+    }
+
+    // =========================================================================
+    // 10. GLOBAL SHELL INITIALIZATION
+    // =========================================================================
+    function initGlobalHandlers() {
+      document.querySelectorAll('[data-nav]').forEach(btn => {
+        btn.addEventListener('click', () => navigate(btn.getAttribute('data-nav')));
+      });
+      document.getElementById('homeLogoBtn').addEventListener('click', () => navigate('dashboard'));
+      document.getElementById('hdrSatPill').addEventListener('click', () => navigate('database'));
+      document.getElementById('hdrLocPill').addEventListener('click', () => navigate('finder'));
+      document.getElementById('hdrRxPill').addEventListener('click', () => navigate('receivers'));
+
+      document.getElementById('themeToggleBtn').addEventListener('click', () => {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        applyTheme(); persistState();
+      });
+      document.getElementById('langToggleBtn').addEventListener('click', () => {
+        state.lang = state.lang === 'en' ? 'sw' : 'en';
+        persistState(); render();
+      });
+
+      const drawer = document.getElementById('mobileDrawer');
+      document.getElementById('menuDrawerBtn').addEventListener('click', () => {
+        const items = [
+          ['dashboard', 'layout-dashboard', 'Home'], ['finder', 'compass', 'Finder'], ['align', 'crosshair', 'Align'],
+          ['ar', 'camera', 'AR View'], ['receivers', 'router', 'Receivers'], ['signal', 'activity', 'Signal'],
+          ['remote', 'gamepad-2', 'Remote'], ['scanner', 'radar', 'Scanner'], ['database', 'database', 'Database'],
+          ['channels', 'tv', 'Channels'], ['tools', 'wrench', 'Tools'], ['settings', 'settings', 'Settings']
+        ];
+        document.getElementById('drawerGrid').innerHTML = items.map(([id, icon, lbl]) => `
+          <button data-drawer-nav="${id}" class="p-3 rounded-xl surface-2 flex flex-col items-center gap-1.5 text-[11px] font-medium hover:border-sky-400/60">
+            <i data-lucide="${icon}" class="w-4 h-4 text-sky-400"></i><span>${lbl}</span>
+          </button>
+        `).join('');
+        drawer.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+        document.querySelectorAll('[data-drawer-nav]').forEach(b => {
+          b.addEventListener('click', () => navigate(b.getAttribute('data-drawer-nav')));
+        });
+      });
+      document.getElementById('closeDrawerBtn').addEventListener('click', () => drawer.classList.add('hidden'));
+      document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+      document.getElementById('appModal').addEventListener('click', e => { if (e.target.id === 'appModal') closeModal(); });
+      drawer.addEventListener('click', e => { if (e.target.id === 'mobileDrawer') drawer.classList.add('hidden'); });
+    }
+
+    applyTheme();
+    initGlobalHandlers();
+    startSignalLoop();
+    render();
+  </script>
+</body>
+</html>
